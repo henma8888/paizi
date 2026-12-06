@@ -2,6 +2,10 @@
 
 一個簡潔嘅字海報工具。喺瀏覽器打字、揀字型同顏色、搬位，然後下載 PNG，可以直接貼去 Instagram 限時動態。
 
+網址（GitHub Pages）：
+
+**https://henma8888.github.io/paizi/**
+
 網頁係靜態嘅。作品同你上傳嘅字型只留喺呢部瀏覽器，唔會上傳到伺服器，亦冇帳戶、冇登入。
 
 Instagram 唔會用你電腦入面嘅字型，所以呢度下載出嚟係一張圖，唔係一段可以複製嘅文字。
@@ -56,7 +60,7 @@ npm run build
 npm run preview
 ```
 
-`docs/` 就係個靜態網站。路徑用相對連結，之後如果放到 GitHub Pages，指去 `docs` 資料夾就得，唔使改 base。
+`docs/` 就係個靜態網站。GitHub Pages 用 `main` 分支嘅 `/docs` 資料夾。`vite` 嘅 `base` 係 `/paizi/`，對應 https://henma8888.github.io/paizi/ 。改完程式要再跑 `npm run build`，再提交更新咗嘅 `docs/`。
 
 ## 私隱
 
