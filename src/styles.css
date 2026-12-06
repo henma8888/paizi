@@ -189,9 +189,42 @@ button:disabled { cursor: default; opacity: 0.45; }
 }
 
 .presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.size-fields {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
+  margin-top: 8px;
+}
+
+.size-fields label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.size-fields input {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+}
+
+.size-note {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
 }
 
 .presets button, .actions button, .nudge button, .text-list button, .font-row button {
@@ -201,6 +234,7 @@ button:disabled { cursor: default; opacity: 0.45; }
 }
 
 .presets button {
+  flex: 1 1 108px;
   min-height: 52px;
   padding: 8px 12px;
   text-align: left;
@@ -354,12 +388,17 @@ button:disabled { cursor: default; opacity: 0.45; }
 textarea {
   width: 100%;
   min-height: 78px;
+  margin-top: 10px;
   resize: vertical;
   padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: #fff;
   line-height: 1.5;
+}
+
+textarea:disabled {
+  background: #f6f1e7;
 }
 
 .slider-label input[type="number"] {

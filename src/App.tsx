@@ -10,17 +10,10 @@ import {
   loadCustomFonts,
   removeCustomFont,
 } from "./fonts";
-import { blankProject, createBlock, loadProject, saveProject, textColorForBackground } from "./project";
-import { BACKGROUND_COLORS, PRESETS, TEXT_COLORS, WEIGHTS } from "./presets";
+import { blankProject, createBlock, loadProject, resizeProject, saveProject, textColorForBackground } from "./project";
+import { BACKGROUND_COLORS, MAX_CANVAS_PX, MIN_CANVAS_PX, PRESETS, TEXT_COLORS, WEIGHTS } from "./presets";
 import { centerHorizontally, centerVertically, nudgeBlock, realign } from "./textLayout";
 import type { Align, CustomFont, Project, TextBlock } from "./types";
-
-function previewLine(text: string): string {
-  const line = text.split("\n").find((part) => part.trim()) ?? "";
-  const trimmed = line.trim();
-  if (!trimmed) return "（空）";
-  return trimmed.length > 16 ? `${trimmed.slice(0, 16)}…` : trimmed;
-}
 
 function toColorInput(color: string): string {
   return /^#[0-9a-fA-F]{6}$/.test(color) ? color : "#1c1915";
@@ -46,6 +39,8 @@ export function App() {
   const [message, setMessage] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [draftWidth, setDraftWidth] = useState(() => String(project.width));
+  const [draftHeight, setDraftHeight] = useState(() => String(project.height));
 
   const selected = project.blocks.find((block) => block.id === selectedId) ?? null;
   const selectedIndex = project.blocks.findIndex((block) => block.id === selectedId);
@@ -55,6 +50,11 @@ export function App() {
     const timer = window.setTimeout(() => saveProject(project), 180);
     return () => window.clearTimeout(timer);
   }, [project]);
+
+  useEffect(() => {
+    setDraftWidth(String(project.width));
+    setDraftHeight(String(project.height));
+  }, [project.width, project.height]);
 
   useEffect(() => {
     let cancelled = false;
@@ -134,6 +134,22 @@ export function App() {
       ...current,
       blocks: current.blocks.map((block) => (block.id === id ? { ...block, ...patch } : block)),
     }));
+  }
+
+  function commitBlock(id: string, block: TextBlock) {
+    setProject((current) => ({
+      ...current,
+      blocks: current.blocks.map((item) => (item.id === id ? block : item)),
+    }));
+  }
+
+  function commitCanvasSize() {
+    const width = clampNumber(draftWidth, MIN_CANVAS_PX, MAX_CANVAS_PX, project.width);
+    const height = clampNumber(draftHeight, MIN_CANVAS_PX, MAX_CANVAS_PX, project.height);
+    setDraftWidth(String(width));
+    setDraftHeight(String(height));
+    if (width === project.width && height === project.height) return;
+    setProject((current) => resizeProject(current, width, height));
   }
 
   function transformSelected(apply: (block: TextBlock, current: Project) => TextBlock) {
@@ -250,7 +266,7 @@ export function App() {
           customFonts={customFonts}
           selectedId={selectedId}
           onSelect={setSelectedId}
-          onMove={(id, x, y) => updateBlock(id, { x, y })}
+          onCommit={commitBlock}
         />
         <aside className="panel">
           {message ? (
@@ -260,6 +276,58 @@ export function App() {
           ) : null}
 
           <section>
+            <div className="section-head">
+              <h2>文字</h2>
+              <button type="button" className="textish" onClick={resetPoster}>
+                {confirmReset ? "再撳一次確認" : "新海報"}
+              </button>
+            </div>
+            <div className="actions">
+              <button type="button" onClick={addText}>
+                新增
+              </button>
+              <button type="button" onClick={() => fileRef.current?.click()}>
+                上傳字型
+              </button>
+              <input
+                ref={fileRef}
+                className="sr"
+                type="file"
+                accept=".ttf,.otf,.woff,.woff2,.ttc,.otc,font/ttf,font/otf,font/woff,font/woff2"
+                multiple
+                aria-label="上傳字型檔"
+                onChange={(event) => {
+                  void onUpload(event.target.files);
+                  event.currentTarget.value = "";
+                }}
+              />
+            </div>
+            <textarea
+              ref={textRef}
+              aria-label="文字內容"
+              placeholder={selected ? "" : "撳圖上面嘅字，或者按新增"}
+              value={selected?.text ?? ""}
+              maxLength={800}
+              disabled={!selected}
+              onChange={(event) => {
+                if (selected) updateBlock(selected.id, { text: event.target.value });
+              }}
+            />
+            {customFonts.length > 0 ? (
+              <div className="font-file-list">
+                {customFonts.map((font) => (
+                  <span key={font.id} className="font-file">
+                    <span>{font.label}</span>
+                    <button type="button" aria-label={`移除 ${font.label}`} onClick={() => void onDeleteFont(font.id)}>
+                      ×
+                    </button>
+                  </span>
+                ))}
+              </div>
+            ) : null}
+          </section>
+
+          <section>
             <h2>尺寸</h2>
             <div className="presets">
               {PRESETS.map((preset) => (
@@ -267,20 +335,50 @@ export function App() {
                   key={preset.id}
                   type="button"
                   aria-pressed={project.presetId === preset.id}
-                  onClick={() =>
-                    setProject((current) => ({
-                      ...current,
-                      presetId: preset.id,
-                      width: preset.width,
-                      height: preset.height,
-                    }))
-                  }
+                  onClick={() => setProject((current) => resizeProject(current, preset.width, preset.height))}
                 >
                   {preset.label}
                   <small>{preset.detail}</small>
                 </button>
               ))}
             </div>
+            <div className="size-fields">
+              <label>
+                闊
+                <input
+                  aria-label="海報闊度"
+                  inputMode="numeric"
+                  type="number"
+                  min={MIN_CANVAS_PX}
+                  max={MAX_CANVAS_PX}
+                  value={draftWidth}
+                  onChange={(event) => setDraftWidth(event.target.value)}
+                  onBlur={commitCanvasSize}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") event.currentTarget.blur();
+                  }}
+                />
+                <span>px</span>
+              </label>
+              <label>
+                高
+                <input
+                  aria-label="海報高度"
+                  inputMode="numeric"
+                  type="number"
+                  min={MIN_CANVAS_PX}
+                  max={MAX_CANVAS_PX}
+                  value={draftHeight}
+                  onChange={(event) => setDraftHeight(event.target.value)}
+                  onBlur={commitCanvasSize}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") event.currentTarget.blur();
+                  }}
+                />
+                <span>px</span>
+              </label>
+            </div>
+            <p className="size-note">自訂闊同高，或者揀上面嘅尺寸。A3、A4、A5 用 300 dpi 輸出。</p>
           </section>
 
           <section>
@@ -336,69 +434,9 @@ export function App() {
             </div>
           </section>
 
-          <section>
-            <div className="section-head">
-              <h2>文字</h2>
-              <button type="button" className="textish" onClick={resetPoster}>
-                {confirmReset ? "再撳一次確認" : "新海報"}
-              </button>
-            </div>
-            <div className="actions">
-              <button type="button" onClick={addText}>
-                加文字
-              </button>
-              <button type="button" onClick={() => fileRef.current?.click()}>
-                上傳字型
-              </button>
-              <input
-                ref={fileRef}
-                className="sr"
-                type="file"
-                accept=".ttf,.otf,.woff,.woff2,.ttc,.otc,font/ttf,font/otf,font/woff,font/woff2"
-                multiple
-                aria-label="上傳字型檔"
-                onChange={(event) => {
-                  void onUpload(event.target.files);
-                  event.currentTarget.value = "";
-                }}
-              />
-            </div>
-            <div className="text-list">
-              {[...project.blocks].reverse().map((block) => (
-                <button
-                  key={block.id}
-                  type="button"
-                  aria-pressed={block.id === selectedId}
-                  onClick={() => setSelectedId(block.id)}
-                >
-                  {previewLine(block.text)}
-                </button>
-              ))}
-            </div>
-            {customFonts.length > 0 ? (
-              <div className="font-file-list">
-                {customFonts.map((font) => (
-                  <span key={font.id} className="font-file">
-                    <span>{font.label}</span>
-                    <button type="button" aria-label={`移除 ${font.label}`} onClick={() => void onDeleteFont(font.id)}>
-                      ×
-                    </button>
-                  </span>
-                ))}
-              </div>
-            ) : null}
-          </section>
-
           {selected ? (
             <section className="inspector">
               <h2>樣式</h2>
-              <textarea
-                ref={textRef}
-                aria-label="文字內容"
-                value={selected.text}
-                maxLength={800}
-                onChange={(event) => updateBlock(selected.id, { text: event.target.value })}
-              />
               <div className="font-row" role="listbox" aria-label="字型">
                 {fonts.map((font) => (
                   <button
@@ -430,20 +468,20 @@ export function App() {
                 <input
                   aria-label="大小數值"
                   type="number"
-                  min={16}
-                  max={420}
-                  value={selected.fontSize}
+                min={8}
+                max={2400}
+                value={Math.round(selected.fontSize)}
                   onChange={(event) =>
-                    updateBlock(selected.id, { fontSize: clampNumber(event.target.value, 16, 420, selected.fontSize) })
+                    updateBlock(selected.id, { fontSize: clampNumber(event.target.value, 8, 2400, selected.fontSize) })
                   }
                 />
               </div>
               <input
                 aria-label="大小"
                 type="range"
-                min={16}
-                max={320}
-                value={Math.min(320, selected.fontSize)}
+                min={8}
+                max={800}
+                value={Math.min(800, Math.round(selected.fontSize))}
                 onChange={(event) => updateBlock(selected.id, { fontSize: Number(event.target.value) })}
               />
               <div className="field-label">顏色</div>
@@ -482,6 +520,17 @@ export function App() {
                 ))}
               </div>
               <div className="slider-label">
+                <span>角度</span>
+                <input
+                  aria-label="旋轉角度"
+                  type="number"
+                  value={Math.round(selected.rotation)}
+                  onChange={(event) =>
+                    updateBlock(selected.id, { rotation: clampNumber(event.target.value, -3600, 3600, selected.rotation) })
+                  }
+                />
+              </div>
+              <div className="slider-label">
                 <span>行距</span>
                 <span>{selected.lineHeight.toFixed(2)}</span>
               </div>
@@ -514,10 +563,10 @@ export function App() {
               <input
                 aria-label="闊度"
                 type="range"
-                min={30}
-                max={100}
+                min={20}
+                max={200}
                 step={1}
-                value={Math.round(selected.width * 100)}
+                value={Math.min(200, Math.max(20, Math.round(selected.width * 100)))}
                 onChange={(event) => updateBlock(selected.id, { width: Number(event.target.value) / 100 })}
               />
               <div className="nudge">
@@ -571,9 +620,9 @@ export function App() {
               </div>
             </section>
           ) : (
-            <p className="hint">揀一段文字，或者加一段新嘅。</p>
+            <p className="hint">撳圖上面嘅字就可以改。要加字按新增。</p>
           )}
-          <p className="footnote">拖動海報上面嘅字就可以搬位。作品同字型只留喺呢部瀏覽器，唔會上傳。</p>
+          <p className="footnote">拖動搬位。拉角位就大細。拉上面個圓點就旋轉。兩隻手指都可以拉大同轉。作品同字型只留喺呢部瀏覽器。</p>
         </aside>
       </div>
     </div>
