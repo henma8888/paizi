@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { defaultProject, resizeProject, sanitizeProject } from "../src/project";
 import { exportFilename, mmToPx, PRESETS } from "../src/presets";
-import { blockFrame, centerHorizontally, hitTest, layoutBlock, scaleBlockAroundCenter, wrapText } from "../src/textLayout";
+import { artworkLocalBounds, blockFrame, centerHorizontally, hitTest, layoutBlock, scaleBlockAroundCenter, wrapText } from "../src/textLayout";
 import type { TextBlock } from "../src/types";
 
 const measure = (text: string) => [...text].length * 10;
@@ -22,6 +22,9 @@ function block(partial: Partial<TextBlock>): TextBlock {
     lineHeight: 1,
     letterSpacing: 0,
     rotation: 0,
+    plate: { mode: "none", color: "#ffffff", padding: 10 },
+    frame: { kind: "none", fill: "#ffffff", stroke: "#111111", strokeWidth: 4, imageId: "" },
+    outline: { width: 0, color: "#111111" },
     ...partial,
   };
 }
@@ -72,6 +75,43 @@ describe("layout", () => {
     assert.equal(hitTest([turned], 100, 80, () => measure, 200, 200, 0), "t");
   });
 
+  it("keeps plate and frame sizes in proportion when scaling", () => {
+    const item = block({
+      text: "ab",
+      plate: { mode: "solid", color: "#ffffff", padding: 10 },
+      frame: { kind: "rect", fill: "#ffffff", stroke: "#111111", strokeWidth: 4, imageId: "" },
+      outline: { width: 2, color: "#111111" },
+    });
+    const scaled = scaleBlockAroundCenter(item, 2, () => measure, 200, 200);
+    assert.equal(scaled.plate.padding, 20);
+    assert.equal(scaled.frame.strokeWidth, 8);
+    assert.equal(scaled.outline.width, 4);
+  });
+
+  it("expands a solid plate and squares a short frame", () => {
+    const plated = block({
+      text: "ab",
+      fontSize: 10,
+      plate: { mode: "solid", color: "#ffffff", padding: 8 },
+    });
+    const text = layoutBlock(measure, plated, 200, 200).bounds;
+    const art = artworkLocalBounds(plated, text);
+    assert.ok(art.left <= text.left - 8);
+    assert.ok(art.width >= text.width + 16);
+
+    const wide = block({
+      text: "aaaa",
+      fontSize: 10,
+      lineHeight: 1,
+      plate: { mode: "none", color: "#ffffff", padding: 0 },
+      frame: { kind: "square", fill: "#ffffff", stroke: "#111111", strokeWidth: 2, imageId: "" },
+    });
+    const wideText = layoutBlock(measure, wide, 400, 400).bounds;
+    const square = artworkLocalBounds(wide, wideText);
+    assert.ok(Math.abs(square.width - square.height) < 0.01);
+    assert.ok(square.width > wideText.height);
+  });
+
   it("hits the topmost block and misses empty space", () => {
     const lower = block({ id: "lower", text: "ab", x: 0.1, y: 0.1 });
     const upper = block({ id: "upper", text: "ab", x: 0.1, y: 0.1 });
@@ -94,6 +134,35 @@ describe("project", () => {
     const project = defaultProject();
     assert.equal(exportFilename(project), "排字-限時動態-1080x1920-純色.png");
     assert.match(exportFilename({ ...project, background: { mode: "transparent", color: "#ffffff" } }), /透明/);
+  });
+
+  it("keeps an old save transparent behind the glyphs", () => {
+    const saved = sanitizeProject({
+      version: 1,
+      width: 1080,
+      height: 1920,
+      background: { mode: "solid", color: "#ffffff" },
+      blocks: [
+        {
+          id: "a",
+          text: "字",
+          x: 0.5,
+          y: 0.3,
+          width: 0.8,
+          fontId: "chiron-hei",
+          fontSize: 40,
+          fontWeight: 400,
+          color: "#111111",
+          align: "center",
+          lineHeight: 1.2,
+          letterSpacing: 0,
+          rotation: 0,
+        },
+      ],
+    });
+    assert.equal(saved?.blocks[0]?.plate.mode, "none");
+    assert.equal(saved?.blocks[0]?.frame.kind, "none");
+    assert.equal(saved?.blocks[0]?.outline.width, 0);
   });
 
   it("rejects a corrupt save", () => {

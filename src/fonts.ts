@@ -1,3 +1,4 @@
+import { openPaiziDb } from "./idb";
 import type { CustomFont, FontChoice, Project, TextBlock } from "./types";
 
 export const BUILTIN_FONTS: FontChoice[] = [
@@ -6,8 +7,6 @@ export const BUILTIN_FONTS: FontChoice[] = [
   { id: "noto-serif", family: "Noto Serif HK", label: "思源明體", kind: "builtin" },
 ];
 
-const DB_NAME = "paizi";
-const DB_VERSION = 1;
 const STORE = "fonts";
 const WEIGHTS = ["300", "400", "500", "700"];
 const MAX_FONT_BYTES = 30 * 1024 * 1024;
@@ -40,20 +39,8 @@ export function labelFromFilename(name: string): string {
   return base.slice(0, 32) || "自訂字型";
 }
 
-function openDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
-    request.onupgradeneeded = () => {
-      const db = request.result;
-      if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: "id" });
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-}
-
 async function readStore(): Promise<StoredFont[]> {
-  const db = await openDb();
+  const db = await openPaiziDb();
   return new Promise((resolve, reject) => {
     const request = db.transaction(STORE, "readonly").objectStore(STORE).getAll();
     request.onsuccess = () => resolve(request.result as StoredFont[]);
@@ -62,7 +49,7 @@ async function readStore(): Promise<StoredFont[]> {
 }
 
 async function writeStore(record: StoredFont): Promise<void> {
-  const db = await openDb();
+  const db = await openPaiziDb();
   return new Promise((resolve, reject) => {
     const request = db.transaction(STORE, "readwrite").objectStore(STORE).put(record);
     request.onsuccess = () => resolve();
@@ -71,7 +58,7 @@ async function writeStore(record: StoredFont): Promise<void> {
 }
 
 async function deleteStore(id: string): Promise<void> {
-  const db = await openDb();
+  const db = await openPaiziDb();
   return new Promise((resolve, reject) => {
     const request = db.transaction(STORE, "readwrite").objectStore(STORE).delete(id);
     request.onsuccess = () => resolve();
@@ -122,7 +109,12 @@ export async function installFontFile(file: File): Promise<CustomFont> {
     throw new Error("呢個檔案讀唔到。試下 ttf、otf、woff 或 woff2。");
   }
   const font: CustomFont = { id, family, label: labelFromFilename(file.name), kind: "custom" };
-  await writeStore({ id, family, label: font.label, data });
+  try {
+    await writeStore({ id, family, label: font.label, data });
+  } catch {
+    unregisterFont(id);
+    throw new Error("呢部瀏覽器記唔住個字型。");
+  }
   return font;
 }
 
