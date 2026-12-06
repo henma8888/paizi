@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import { FrameControls } from "./components/FrameControls";
 import { PosterCanvas } from "./components/PosterCanvas";
 import { measurerFor } from "./drawPoster";
-import { downloadPoster } from "./exportPng";
+import { copyLineImage, downloadPoster, renderLineBlob } from "./exportPng";
+import { installFrameFile, loadUserFrames, removeUserFrame, type UserFrame } from "./frameImages";
 import {
   BUILTIN_FONTS,
   fontStack,
@@ -30,7 +32,6 @@ function initialSelection(project: Project): string | null {
 }
 
 export function App() {
-  const fileRef = useRef<HTMLInputElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
   const focusNext = useRef(false);
   const [project, setProject] = useState<Project>(() => loadProject());
@@ -38,6 +39,9 @@ export function App() {
   const [customFonts, setCustomFonts] = useState<CustomFont[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [copying, setCopying] = useState(false);
+  const [panel, setPanel] = useState<"layout" | "frame">("layout");
+  const [userFrames, setUserFrames] = useState<UserFrame[]>([]);
   const [confirmReset, setConfirmReset] = useState(false);
   const [draftWidth, setDraftWidth] = useState(() => String(project.width));
   const [draftHeight, setDraftHeight] = useState(() => String(project.height));
@@ -73,6 +77,20 @@ export function App() {
       })
       .catch(() => {
         if (!cancelled) setMessage("讀唔到之前上傳嘅字型。");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadUserFrames()
+      .then((loaded) => {
+        if (!cancelled) setUserFrames(loaded);
+      })
+      .catch(() => {
+        if (!cancelled) setMessage("讀唔到之前上傳嘅外框。");
       });
     return () => {
       cancelled = true;
@@ -194,14 +212,19 @@ export function App() {
   async function onUpload(files: FileList | null) {
     if (!files?.length) return;
     setMessage(null);
+    const installed: string[] = [];
     for (const file of files) {
       try {
         const font = await installFontFile(file);
-        setCustomFonts((current) => [...current, font]);
+        setCustomFonts((current) => [...current.filter((item) => item.id !== font.id), font]);
         if (selectedId) updateBlock(selectedId, { fontId: font.id });
+        installed.push(font.label);
       } catch (error) {
         setMessage(error instanceof Error ? error.message : "上傳失敗。");
       }
+    }
+    if (installed.length > 0) {
+      setMessage(`已安裝${installed.join("、")}。留喺呢部手機，下次開都有。`);
     }
   }
 
@@ -214,11 +237,48 @@ export function App() {
     }));
   }
 
+  async function onCopy() {
+    if (!selected) return;
+    setCopying(true);
+    setMessage(null);
+    try {
+      const result = await copyLineImage(renderLineBlob(selected, project, customFonts, userFrames));
+      setMessage(result === "copied" ? "已複製呢段字" : result === "shared" ? "請喺分享畫面儲存或複製" : "呢部機複製唔到圖，已下載細圖");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "複製唔到");
+    } finally {
+      setCopying(false);
+    }
+  }
+
+  async function onUploadFrame(file: File) {
+    setMessage(null);
+    try {
+      const installed = await installFrameFile(file);
+      setUserFrames((current) => [...current.filter((item) => item.id !== installed.id), installed]);
+      if (selected) updateBlock(selected.id, { frame: { ...selected.frame, kind: "image", imageId: installed.id } });
+      setMessage(`已安裝外框${installed.label}。留喺呢部手機。`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "外框上載唔到");
+    }
+  }
+
+  async function onDeleteFrame(id: string) {
+    await removeUserFrame(id);
+    setUserFrames((current) => current.filter((item) => item.id !== id));
+    setProject((current) => ({
+      ...current,
+      blocks: current.blocks.map((block) =>
+        block.frame.imageId === id ? { ...block, frame: { ...block.frame, kind: "none", imageId: "" } } : block,
+      ),
+    }));
+  }
+
   async function onDownload() {
     setExporting(true);
     setMessage(null);
     try {
-      const ready = await downloadPoster(project, customFonts);
+      const ready = await downloadPoster(project, customFonts, userFrames);
       if (!ready) setMessage("有字型未載入完。如果個圖唔啱，再下載一次。");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "匯出失敗，請再試一次。");
@@ -264,6 +324,7 @@ export function App() {
         <PosterCanvas
           project={project}
           customFonts={customFonts}
+          frameImages={userFrames}
           selectedId={selectedId}
           onSelect={setSelectedId}
           onCommit={commitBlock}
@@ -274,7 +335,16 @@ export function App() {
               {message}
             </button>
           ) : null}
-
+          <div className="page-tabs" role="tablist" aria-label="設定">
+            <button type="button" role="tab" aria-selected={panel === "layout"} className={panel === "layout" ? "on" : ""} onClick={() => setPanel("layout")}>
+              排版
+            </button>
+            <button type="button" role="tab" aria-selected={panel === "frame"} className={panel === "frame" ? "on" : ""} onClick={() => setPanel("frame")}>
+              框線
+            </button>
+          </div>
+          {panel === "layout" ? (
+          <>
           <section>
             <div className="section-head">
               <h2>文字</h2>
@@ -286,21 +356,9 @@ export function App() {
               <button type="button" onClick={addText}>
                 新增
               </button>
-              <button type="button" onClick={() => fileRef.current?.click()}>
-                上傳字型
+              <button type="button" className="copy" onClick={() => void onCopy()} disabled={!selected || copying}>
+                {copying ? "複製緊…" : "複製"}
               </button>
-              <input
-                ref={fileRef}
-                className="sr"
-                type="file"
-                accept=".ttf,.otf,.woff,.woff2,.ttc,.otc,font/ttf,font/otf,font/woff,font/woff2"
-                multiple
-                aria-label="上傳字型檔"
-                onChange={(event) => {
-                  void onUpload(event.target.files);
-                  event.currentTarget.value = "";
-                }}
-              />
             </div>
             <textarea
               ref={textRef}
@@ -313,18 +371,49 @@ export function App() {
                 if (selected) updateBlock(selected.id, { text: event.target.value });
               }}
             />
+          </section>
+
+          <section className="install-font">
+            <h2>上載／安裝字型</h2>
+            <label className="install">
+              上載／安裝字型
+              <input
+                type="file"
+                accept=".ttf,.otf,.woff,.woff2,.ttc,.otc,font/ttf,font/otf,font/woff,font/woff2"
+                multiple
+                aria-label="上載／安裝字型"
+                onChange={(event) => {
+                  void onUpload(event.target.files);
+                  event.currentTarget.value = "";
+                }}
+              />
+            </label>
+            <p className="size-note">
+              裝咗就留喺呢部手機嘅瀏覽器，下次開都有。另一部電話、另一個瀏覽器，或者清咗網站資料，就要再裝一次。內置字型唔使裝。
+            </p>
             {customFonts.length > 0 ? (
-              <div className="font-file-list">
+              <div className="installed-list">
                 {customFonts.map((font) => (
-                  <span key={font.id} className="font-file">
-                    <span>{font.label}</span>
-                    <button type="button" aria-label={`移除 ${font.label}`} onClick={() => void onDeleteFont(font.id)}>
-                      ×
+                  <div key={font.id} className="installed-row">
+                    <button
+                      type="button"
+                      style={{ fontFamily: fontStack(font.id, customFonts) }}
+                      disabled={!selected}
+                      onClick={() => {
+                        if (selected) updateBlock(selected.id, { fontId: font.id });
+                      }}
+                    >
+                      用 {font.label}
                     </button>
-                  </span>
+                    <button type="button" className="danger" aria-label={`移除 ${font.label}`} onClick={() => void onDeleteFont(font.id)}>
+                      移除
+                    </button>
+                  </div>
                 ))}
               </div>
-            ) : null}
+            ) : (
+              <p className="size-note">未安裝自訂字型。</p>
+            )}
           </section>
 
           <section>
@@ -622,7 +711,19 @@ export function App() {
           ) : (
             <p className="hint">撳圖上面嘅字就可以改。要加字按新增。</p>
           )}
-          <p className="footnote">拖動搬位。拉角位就大細。拉上面個圓點就旋轉。兩隻手指都可以拉大同轉。作品同字型只留喺呢部瀏覽器。</p>
+          <p className="footnote">拖動搬位。拉角位就大細。拉上面個圓點就旋轉。兩隻手指都可以拉大同轉。作品、字型同外框只留喺呢部瀏覽器。</p>
+          </>
+          ) : (
+            <FrameControls
+              block={selected}
+              frames={userFrames}
+              onChange={(patch) => {
+                if (selected) updateBlock(selected.id, patch);
+              }}
+              onUpload={(file) => void onUploadFrame(file)}
+              onDelete={(id) => void onDeleteFrame(id)}
+            />
+          )}
         </aside>
       </div>
     </div>

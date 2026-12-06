@@ -214,14 +214,104 @@ export function canvasToLocal(
   return rotatePoint(x, y, centerX, centerY, -degrees);
 }
 
-function insideFrame(frame: BlockFrame, x: number, y: number, pad: number): boolean {
+function expanded(bounds: Bounds, amount: number): Bounds {
+  return {
+    left: bounds.left - amount,
+    top: bounds.top - amount,
+    right: bounds.right + amount,
+    bottom: bounds.bottom + amount,
+    width: bounds.width + amount * 2,
+    height: bounds.height + amount * 2,
+  };
+}
+
+function unionBounds(parts: Bounds[]): Bounds {
+  const left = Math.min(...parts.map((part) => part.left));
+  const top = Math.min(...parts.map((part) => part.top));
+  const right = Math.max(...parts.map((part) => part.right));
+  const bottom = Math.max(...parts.map((part) => part.bottom));
+  return { left, top, right, bottom, width: right - left, height: bottom - top };
+}
+
+function squareBounds(bounds: Bounds): Bounds {
+  const side = Math.max(bounds.width, bounds.height);
+  const centerX = bounds.left + bounds.width / 2;
+  const centerY = bounds.top + bounds.height / 2;
+  return {
+    left: centerX - side / 2,
+    top: centerY - side / 2,
+    right: centerX + side / 2,
+    bottom: centerY + side / 2,
+    width: side,
+    height: side,
+  };
+}
+
+export function plateBounds(block: TextBlock, textBounds: Bounds): Bounds | null {
+  if (block.plate?.mode !== "solid") return null;
+  return expanded(textBounds, block.plate.padding);
+}
+
+export function frameOuterBounds(block: TextBlock, textBounds: Bounds): Bounds | null {
+  if (!block.frame || block.frame.kind === "none") return null;
+  const pad = Math.max(block.fontSize * 0.16, block.plate?.mode === "solid" ? block.plate.padding : 0);
+  let bounds = expanded(textBounds, pad + block.frame.strokeWidth);
+  if (block.frame.kind === "square" || block.frame.kind === "circle") bounds = squareBounds(bounds);
+  if (block.frame.kind === "cloud") {
+    bounds = expanded(bounds, Math.max(bounds.width, bounds.height) * 0.08);
+    bounds.top -= bounds.height * 0.22;
+    bounds.height = bounds.bottom - bounds.top;
+  }
+  if (block.frame.kind === "brush") {
+    bounds = {
+      left: bounds.left - bounds.width * 0.08,
+      right: bounds.right + bounds.width * 0.1,
+      top: bounds.top - bounds.height * 0.16,
+      bottom: bounds.bottom + bounds.height * 0.34,
+      width: 0,
+      height: 0,
+    };
+    bounds.width = bounds.right - bounds.left;
+    bounds.height = bounds.bottom - bounds.top;
+  }
+  if (block.frame.kind === "image") bounds = expanded(bounds, Math.max(bounds.width, bounds.height) * 0.06);
+  return bounds;
+}
+
+export function artworkLocalBounds(block: TextBlock, textBounds: Bounds): Bounds {
+  const outline = block.outline?.width ?? 0;
+  const parts = [expanded(textBounds, outline)];
+  const plate = plateBounds(block, textBounds);
+  const frame = frameOuterBounds(block, textBounds);
+  if (plate) parts.push(plate);
+  if (frame) parts.push(frame);
+  return unionBounds(parts);
+}
+
+export function rotatedArtworkBox(
+  block: TextBlock,
+  textBounds: Bounds,
+  centerX: number,
+  centerY: number,
+): Bounds {
+  const local = artworkLocalBounds(block, textBounds);
+  const corners = [
+    rotatePoint(local.left, local.top, centerX, centerY, block.rotation || 0),
+    rotatePoint(local.right, local.top, centerX, centerY, block.rotation || 0),
+    rotatePoint(local.right, local.bottom, centerX, centerY, block.rotation || 0),
+    rotatePoint(local.left, local.bottom, centerX, centerY, block.rotation || 0),
+  ];
+  const left = Math.min(...corners.map((corner) => corner.x));
+  const top = Math.min(...corners.map((corner) => corner.y));
+  const right = Math.max(...corners.map((corner) => corner.x));
+  const bottom = Math.max(...corners.map((corner) => corner.y));
+  return { left, top, right, bottom, width: right - left, height: bottom - top };
+}
+
+function insideFrame(block: TextBlock, frame: BlockFrame, x: number, y: number, pad: number): boolean {
   const local = canvasToLocal(x, y, frame.centerX, frame.centerY, frame.rotation);
-  return (
-    local.x >= frame.bounds.left - pad &&
-    local.x <= frame.bounds.right + pad &&
-    local.y >= frame.bounds.top - pad &&
-    local.y <= frame.bounds.bottom + pad
-  );
+  const art = artworkLocalBounds(block, frame.bounds);
+  return local.x >= art.left - pad && local.x <= art.right + pad && local.y >= art.top - pad && local.y <= art.bottom + pad;
 }
 
 export function hitTest(
@@ -236,7 +326,7 @@ export function hitTest(
   for (let index = blocks.length - 1; index >= 0; index -= 1) {
     const block = blocks[index];
     const frame = blockFrame(measureFor(block), block, canvasWidth, canvasHeight);
-    if (insideFrame(frame, pointX, pointY, pad)) return block.id;
+    if (insideFrame(block, frame, pointX, pointY, pad)) return block.id;
   }
   return null;
 }
@@ -307,6 +397,9 @@ export function scaleBlockAroundCenter(
     fontSize: clamp(block.fontSize * safeRatio, 8, 2400),
     width: clamp(block.width * safeRatio, 0.05, 4),
     letterSpacing: block.letterSpacing * safeRatio,
+    plate: { ...block.plate, padding: block.plate.padding * safeRatio },
+    frame: { ...block.frame, strokeWidth: block.frame.strokeWidth * safeRatio },
+    outline: { ...block.outline, width: block.outline.width * safeRatio },
   };
   const laid = blockFrame(measureFor(next), next, canvasWidth, canvasHeight);
   return {

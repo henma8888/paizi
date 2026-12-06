@@ -1,5 +1,17 @@
 import { PRESETS, clampCanvasPx, presetForSize } from "./presets";
-import type { Project, TextBlock } from "./types";
+import type { Project, TextBlock, TextFrame, TextOutline, TextPlate } from "./types";
+
+export function defaultPlate(): TextPlate {
+  return { mode: "none", color: "#f6f1e7", padding: 28 };
+}
+
+export function defaultFrame(): TextFrame {
+  return { kind: "none", fill: "#fffdf8", stroke: "#1c1915", strokeWidth: 8, imageId: "" };
+}
+
+export function defaultOutline(): TextOutline {
+  return { width: 0, color: "#1c1915" };
+}
 
 const STORAGE_KEY = "paizi-project-v1";
 
@@ -32,6 +44,9 @@ export function createBlock(partial: Partial<TextBlock> = {}): TextBlock {
     lineHeight: partial.lineHeight ?? 1.25,
     letterSpacing: partial.letterSpacing ?? 0,
     rotation: partial.rotation ?? 0,
+    plate: partial.plate ?? defaultPlate(),
+    frame: partial.frame ?? defaultFrame(),
+    outline: partial.outline ?? defaultOutline(),
   };
 }
 
@@ -134,6 +149,41 @@ function sanitizeBlock(value: unknown): TextBlock | null {
     lineHeight: Math.min(2.4, Math.max(0.8, numberOr(block.lineHeight, 1.25))),
     letterSpacing: Math.min(400, Math.max(-40, numberOr(block.letterSpacing, 0))),
     rotation: numberOr(block.rotation, 0),
+    plate: sanitizePlate(block.plate),
+    frame: sanitizeFrame(block.frame),
+    outline: sanitizeOutline(block.outline),
+  };
+}
+
+function sanitizePlate(value: TextPlate | undefined): TextPlate {
+  const fallback = defaultPlate();
+  if (!value) return fallback;
+  return {
+    mode: value.mode === "solid" ? "solid" : "none",
+    color: typeof value.color === "string" ? value.color : fallback.color,
+    padding: Math.min(400, Math.max(0, numberOr(value.padding, fallback.padding))),
+  };
+}
+
+function sanitizeFrame(value: TextFrame | undefined): TextFrame {
+  const fallback = defaultFrame();
+  const kinds = new Set(["none", "rect", "square", "round", "ellipse", "circle", "cloud", "brush", "image"]);
+  if (!value) return fallback;
+  return {
+    kind: kinds.has(value.kind) ? value.kind : "none",
+    fill: typeof value.fill === "string" ? value.fill : fallback.fill,
+    stroke: typeof value.stroke === "string" ? value.stroke : fallback.stroke,
+    strokeWidth: Math.min(200, Math.max(0, numberOr(value.strokeWidth, fallback.strokeWidth))),
+    imageId: typeof value.imageId === "string" ? value.imageId : "",
+  };
+}
+
+function sanitizeOutline(value: TextOutline | undefined): TextOutline {
+  const fallback = defaultOutline();
+  if (!value) return fallback;
+  return {
+    width: Math.min(200, Math.max(0, numberOr(value.width, 0))),
+    color: typeof value.color === "string" ? value.color : fallback.color,
   };
 }
 
@@ -171,6 +221,9 @@ export function resizeProject(project: Project, width: number, height: number): 
       ...block,
       fontSize: Math.min(2400, Math.max(8, block.fontSize * scale)),
       letterSpacing: block.letterSpacing * scale,
+      plate: { ...block.plate, padding: block.plate.padding * scale },
+      frame: { ...block.frame, strokeWidth: block.frame.strokeWidth * scale },
+      outline: { ...block.outline, width: block.outline.width * scale },
     })),
   };
 }

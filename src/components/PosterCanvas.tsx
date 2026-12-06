@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { measurerFor, paintCanvas } from "../drawPoster";
+import { measurerFor, paintCanvas, type FrameImage } from "../drawPoster";
 import { ensureFonts } from "../fonts";
 import { presetById } from "../presets";
 import {
@@ -15,6 +15,7 @@ import type { CustomFont, Project, TextBlock } from "../types";
 type PosterCanvasProps = {
   project: Project;
   customFonts: CustomFont[];
+  frameImages: FrameImage[];
   selectedId: string | null;
   onSelect: (id: string | null) => void;
   onCommit: (id: string, block: TextBlock) => void;
@@ -45,7 +46,7 @@ type Gesture =
       startAngle: number;
     };
 
-export function PosterCanvas({ project, customFonts, selectedId, onSelect, onCommit }: PosterCanvasProps) {
+export function PosterCanvas({ project, customFonts, frameImages, selectedId, onSelect, onCommit }: PosterCanvasProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const gestureRef = useRef<Gesture | null>(null);
@@ -82,8 +83,8 @@ export function PosterCanvas({ project, customFonts, selectedId, onSelect, onCom
     const canvas = canvasRef.current;
     if (!canvas) return;
     const resolution = Math.min(1, (fit.scale || 1) * (window.devicePixelRatio || 1));
-    paintCanvas(canvas, project, customFonts, { guides: true, selectedId, displayScale: fit.scale || 1 }, resolution);
-  }, [project, customFonts, selectedId, fit.scale]);
+    paintCanvas(canvas, project, customFonts, { guides: true, selectedId, displayScale: fit.scale || 1 }, resolution, frameImages);
+  }, [project, customFonts, frameImages, selectedId, fit.scale]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -99,6 +100,7 @@ export function PosterCanvas({ project, customFonts, selectedId, onSelect, onCom
           customFonts,
           { guides: true, selectedId, displayScale: fit.scale || 1 },
           resolution,
+          frameImages,
         );
         setFontStatus(ready ? "ready" : "slow");
       });
@@ -107,7 +109,7 @@ export function PosterCanvas({ project, customFonts, selectedId, onSelect, onCom
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [project, customFonts, selectedId, fit.scale]);
+  }, [project, customFonts, frameImages, selectedId, fit.scale]);
 
   function projectPoint(event: ReactPointerEvent<HTMLCanvasElement>): Point {
     const rect = event.currentTarget.getBoundingClientRect();

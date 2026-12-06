@@ -20,6 +20,34 @@ export type TextBlock = {
   letterSpacing: number;
   /** Clockwise degrees. */
   rotation: number;
+  /** Plate directly behind the glyphs. Independent of the decorative frame. */
+  plate: TextPlate;
+  /** Decorative frame around the text. Independent of the plate. */
+  frame: TextFrame;
+  /** Optional glyph stroke. */
+  outline: TextOutline;
+};
+
+export type TextPlate = {
+  mode: "none" | "solid";
+  color: string;
+  /** Padding around the glyphs, in poster pixels. */
+  padding: number;
+};
+
+export type FrameKind = "none" | "rect" | "square" | "round" | "ellipse" | "circle" | "cloud" | "brush" | "image";
+
+export type TextFrame = {
+  kind: FrameKind;
+  fill: string;
+  stroke: string;
+  strokeWidth: number;
+  imageId: string;
+};
+
+export type TextOutline = {
+  width: number;
+  color: string;
 };
 
 export type Project = {

@@ -25,7 +25,11 @@ body {
   overflow: hidden;
 }
 
-button, input, textarea { font: inherit; color: inherit; }
+button, input, textarea, select { font: inherit; color: inherit; }
+
+input, textarea, select { font-size: 16px; }
+
+button, label.install { touch-action: manipulation; }
 
 button { cursor: pointer; }
 
@@ -266,7 +270,7 @@ button:disabled { cursor: default; opacity: 0.45; }
 }
 
 .seg button {
-  min-height: 36px;
+  min-height: 44px;
   border: 0;
   border-radius: 9px;
   background: transparent;
@@ -285,8 +289,8 @@ button:disabled { cursor: default; opacity: 0.45; }
 }
 
 .swatch {
-  width: 28px;
-  height: 28px;
+  width: 36px;
+  height: 36px;
   padding: 0;
   border-radius: 50%;
   border: 1px solid rgba(28, 25, 21, 0.16);
@@ -298,8 +302,8 @@ button:disabled { cursor: default; opacity: 0.45; }
 }
 
 .color-input input {
-  width: 40px;
-  height: 32px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -313,9 +317,18 @@ button:disabled { cursor: default; opacity: 0.45; }
 }
 
 .actions button, .nudge button, .textish {
-  min-height: 40px;
+  min-height: 44px;
   padding: 0 12px;
   background: #fff;
+}
+
+.actions button { flex: 1 1 120px; }
+
+.actions button.copy {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 700;
 }
 
 .textish {
@@ -413,8 +426,122 @@ textarea:disabled {
 
 input[type="range"] {
   width: 100%;
+  height: 36px;
   margin: 0 0 4px;
   accent-color: var(--accent);
+}
+
+.page-tabs {
+  position: sticky;
+  top: -14px;
+  z-index: 3;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: -14px -16px 14px;
+  padding: 10px 16px;
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+}
+
+.page-tabs button {
+  min-height: 48px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  font-weight: 700;
+}
+
+.page-tabs button.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #f4f7f4;
+}
+
+label.install {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 8px;
+  padding: 0 16px;
+  overflow: hidden;
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  background: var(--accent);
+  color: #f4f7f4;
+  font-weight: 700;
+}
+
+label.install input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.frame-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.frame-kinds button {
+  flex: 1 1 calc(33.33% - 8px);
+  min-height: 48px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  font-weight: 700;
+}
+
+.frame-kinds button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.installed-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.installed-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.installed-row > button,
+.installed-row > span {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.installed-row > button:first-child,
+.installed-row > span {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}
+
+.installed-row > button.danger {
+  flex: none;
+  min-width: 72px;
+  justify-content: center;
 }
 
 .danger { color: var(--seal); }
