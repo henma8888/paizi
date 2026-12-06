@@ -1,5 +1,5 @@
 import { applyFont } from "./fonts";
-import { layoutBlock } from "./textLayout";
+import { blockFrame, handlePoints, layoutBlock, rotatePoint } from "./textLayout";
 import type { CustomFont, Project, TextBlock } from "./types";
 
 export type DrawOptions = {
@@ -62,6 +62,23 @@ export function paintCanvas(
   drawPoster(ctx, project, customFonts, options);
 }
 
+function withRotation(
+  ctx: CanvasRenderingContext2D,
+  centerX: number,
+  centerY: number,
+  degrees: number,
+  draw: () => void,
+): void {
+  ctx.save();
+  if (degrees) {
+    ctx.translate(centerX, centerY);
+    ctx.rotate((degrees * Math.PI) / 180);
+    ctx.translate(-centerX, -centerY);
+  }
+  draw();
+  ctx.restore();
+}
+
 function drawBlock(
   ctx: CanvasRenderingContext2D,
   block: TextBlock,
@@ -69,11 +86,15 @@ function drawBlock(
   customFonts: CustomFont[],
 ): void {
   applyFont(ctx, block, customFonts);
-  const laid = layoutBlock((text) => ctx.measureText(text).width, block, project.width, project.height);
-  for (const line of laid.lines) {
-    if (!line.text) continue;
-    ctx.fillText(line.text, line.x, line.y);
-  }
+  const measure = (text: string) => ctx.measureText(text).width;
+  const laid = layoutBlock(measure, block, project.width, project.height);
+  const frame = blockFrame(measure, block, project.width, project.height);
+  withRotation(ctx, frame.centerX, frame.centerY, frame.rotation, () => {
+    for (const line of laid.lines) {
+      if (!line.text) continue;
+      ctx.fillText(line.text, line.x, line.y);
+    }
+  });
 }
 
 function drawGuide(
@@ -84,13 +105,39 @@ function drawGuide(
   displayScale: number,
 ): void {
   applyFont(ctx, block, customFonts);
-  const { bounds } = layoutBlock((text) => ctx.measureText(text).width, block, project.width, project.height);
+  const measure = (text: string) => ctx.measureText(text).width;
+  const frame = blockFrame(measure, block, project.width, project.height);
   const pad = 12 / displayScale;
+  const handles = handlePoints(frame, displayScale);
+  const stem = rotatePoint(frame.centerX, frame.bounds.top - pad, frame.centerX, frame.centerY, frame.rotation);
+  withRotation(ctx, frame.centerX, frame.centerY, frame.rotation, () => {
+    ctx.save();
+    ctx.strokeStyle = "#ff5a36";
+    ctx.lineWidth = 2.5 / displayScale;
+    ctx.setLineDash([12 / displayScale, 8 / displayScale]);
+    ctx.strokeRect(
+      frame.bounds.left - pad,
+      frame.bounds.top - pad,
+      frame.bounds.width + pad * 2,
+      frame.bounds.height + pad * 2,
+    );
+    ctx.restore();
+  });
   ctx.save();
   ctx.strokeStyle = "#ff5a36";
+  ctx.fillStyle = "#fffdf8";
   ctx.lineWidth = 2.5 / displayScale;
-  ctx.setLineDash([12 / displayScale, 8 / displayScale]);
-  ctx.strokeRect(bounds.left - pad, bounds.top - pad, bounds.width + pad * 2, bounds.height + pad * 2);
+  ctx.beginPath();
+  ctx.moveTo(stem.x, stem.y);
+  ctx.lineTo(handles.rotate.x, handles.rotate.y);
+  ctx.stroke();
+  const radius = 8 / displayScale;
+  for (const point of [handles.nw, handles.ne, handles.sw, handles.se, handles.rotate]) {
+    ctx.beginPath();
+    ctx.arc(point.x, point.y, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
   ctx.restore();
 }
 

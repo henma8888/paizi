@@ -1,4 +1,4 @@
-import { PRESETS, presetById } from "./presets";
+import { PRESETS, clampCanvasPx, presetForSize } from "./presets";
 import type { Project, TextBlock } from "./types";
 
 const STORAGE_KEY = "paizi-project-v1";
@@ -31,6 +31,7 @@ export function createBlock(partial: Partial<TextBlock> = {}): TextBlock {
     align: partial.align ?? "center",
     lineHeight: partial.lineHeight ?? 1.25,
     letterSpacing: partial.letterSpacing ?? 0,
+    rotation: partial.rotation ?? 0,
   };
 }
 
@@ -47,7 +48,7 @@ export function defaultProject(): Project {
         id: "demo-kicker",
         text: "星期六下午",
         x: 0.5,
-        y: 0.2,
+        y: 0.12,
         width: 0.8,
         fontId: "chiron-hei",
         fontSize: 42,
@@ -124,14 +125,15 @@ function sanitizeBlock(value: unknown): TextBlock | null {
     text: block.text.slice(0, 800),
     x: numberOr(block.x, 0.5),
     y: numberOr(block.y, 0.3),
-    width: Math.min(1, Math.max(0.2, numberOr(block.width, 0.84))),
+    width: Math.min(4, Math.max(0.05, numberOr(block.width, 0.84))),
     fontId: typeof block.fontId === "string" ? block.fontId : "chiron-hei",
-    fontSize: Math.min(480, Math.max(12, numberOr(block.fontSize, 72))),
+    fontSize: Math.min(2400, Math.max(8, numberOr(block.fontSize, 72))),
     fontWeight: numberOr(block.fontWeight, 400),
     color: typeof block.color === "string" ? block.color : "#1c1915",
     align,
     lineHeight: Math.min(2.4, Math.max(0.8, numberOr(block.lineHeight, 1.25))),
-    letterSpacing: Math.min(80, Math.max(-8, numberOr(block.letterSpacing, 0))),
+    letterSpacing: Math.min(400, Math.max(-40, numberOr(block.letterSpacing, 0))),
+    rotation: numberOr(block.rotation, 0),
   };
 }
 
@@ -140,19 +142,36 @@ export function sanitizeProject(value: unknown): Project | null {
   const project = value as Partial<Project>;
   if (project.version !== 1 || !Array.isArray(project.blocks)) return null;
   const blocks = project.blocks.map(sanitizeBlock).filter((block): block is TextBlock => block !== null);
-  const preset = presetById(typeof project.presetId === "string" ? project.presetId : "story");
-  const width = numberOr(project.width, preset.width);
-  const height = numberOr(project.height, preset.height);
+  const width = clampCanvasPx(numberOr(project.width, PRESETS[0].width));
+  const height = clampCanvasPx(numberOr(project.height, PRESETS[0].height));
+  const matched = presetForSize(width, height);
   const background = project.background;
   const mode = background?.mode === "transparent" ? "transparent" : "solid";
   const color = typeof background?.color === "string" ? background.color : "#f6f1e7";
   return {
     version: 1,
-    presetId: preset.id,
-    width: Math.max(1, width),
-    height: Math.max(1, height),
+    presetId: matched?.id ?? "custom",
+    width,
+    height,
     background: { mode, color },
     blocks,
+  };
+}
+
+export function resizeProject(project: Project, width: number, height: number): Project {
+  const nextWidth = clampCanvasPx(width);
+  const nextHeight = clampCanvasPx(height);
+  const scale = Math.sqrt((nextWidth * nextHeight) / (project.width * project.height)) || 1;
+  return {
+    ...project,
+    presetId: presetForSize(nextWidth, nextHeight)?.id ?? "custom",
+    width: nextWidth,
+    height: nextHeight,
+    blocks: project.blocks.map((block) => ({
+      ...block,
+      fontSize: Math.min(2400, Math.max(8, block.fontSize * scale)),
+      letterSpacing: block.letterSpacing * scale,
+    })),
   };
 }
 

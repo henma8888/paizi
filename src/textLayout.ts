@@ -162,6 +162,68 @@ export function layoutBlock(
   };
 }
 
+export type HandleKind = "nw" | "ne" | "sw" | "se" | "rotate";
+
+export type BlockFrame = {
+  bounds: Bounds;
+  centerX: number;
+  centerY: number;
+  rotation: number;
+};
+
+export function blockFrame(
+  measure: (text: string) => number,
+  block: TextBlock,
+  canvasWidth: number,
+  canvasHeight: number,
+): BlockFrame {
+  const { bounds } = layoutBlock(measure, block, canvasWidth, canvasHeight);
+  return {
+    bounds,
+    centerX: bounds.left + bounds.width / 2,
+    centerY: bounds.top + bounds.height / 2,
+    rotation: block.rotation || 0,
+  };
+}
+
+export function rotatePoint(
+  x: number,
+  y: number,
+  centerX: number,
+  centerY: number,
+  degrees: number,
+): { x: number; y: number } {
+  const radians = (degrees * Math.PI) / 180;
+  const dx = x - centerX;
+  const dy = y - centerY;
+  const cos = Math.cos(radians);
+  const sin = Math.sin(radians);
+  return {
+    x: centerX + dx * cos - dy * sin,
+    y: centerY + dx * sin + dy * cos,
+  };
+}
+
+export function canvasToLocal(
+  x: number,
+  y: number,
+  centerX: number,
+  centerY: number,
+  degrees: number,
+): { x: number; y: number } {
+  return rotatePoint(x, y, centerX, centerY, -degrees);
+}
+
+function insideFrame(frame: BlockFrame, x: number, y: number, pad: number): boolean {
+  const local = canvasToLocal(x, y, frame.centerX, frame.centerY, frame.rotation);
+  return (
+    local.x >= frame.bounds.left - pad &&
+    local.x <= frame.bounds.right + pad &&
+    local.y >= frame.bounds.top - pad &&
+    local.y <= frame.bounds.bottom + pad
+  );
+}
+
 export function hitTest(
   blocks: TextBlock[],
   pointX: number,
@@ -173,17 +235,85 @@ export function hitTest(
 ): string | null {
   for (let index = blocks.length - 1; index >= 0; index -= 1) {
     const block = blocks[index];
-    const { bounds } = layoutBlock(measureFor(block), block, canvasWidth, canvasHeight);
-    if (
-      pointX >= bounds.left - pad &&
-      pointX <= bounds.right + pad &&
-      pointY >= bounds.top - pad &&
-      pointY <= bounds.bottom + pad
-    ) {
-      return block.id;
-    }
+    const frame = blockFrame(measureFor(block), block, canvasWidth, canvasHeight);
+    if (insideFrame(frame, pointX, pointY, pad)) return block.id;
   }
   return null;
+}
+
+export function handlePoints(
+  frame: BlockFrame,
+  displayScale: number,
+): Record<HandleKind, { x: number; y: number }> {
+  const pad = 12 / displayScale;
+  const left = frame.bounds.left - pad;
+  const right = frame.bounds.right + pad;
+  const top = frame.bounds.top - pad;
+  const bottom = frame.bounds.bottom + pad;
+  const midX = (left + right) / 2;
+  const locals: Record<HandleKind, { x: number; y: number }> = {
+    nw: { x: left, y: top },
+    ne: { x: right, y: top },
+    sw: { x: left, y: bottom },
+    se: { x: right, y: bottom },
+    rotate: { x: midX, y: top - 46 / displayScale },
+  };
+  return {
+    nw: rotatePoint(locals.nw.x, locals.nw.y, frame.centerX, frame.centerY, frame.rotation),
+    ne: rotatePoint(locals.ne.x, locals.ne.y, frame.centerX, frame.centerY, frame.rotation),
+    sw: rotatePoint(locals.sw.x, locals.sw.y, frame.centerX, frame.centerY, frame.rotation),
+    se: rotatePoint(locals.se.x, locals.se.y, frame.centerX, frame.centerY, frame.rotation),
+    rotate: rotatePoint(locals.rotate.x, locals.rotate.y, frame.centerX, frame.centerY, frame.rotation),
+  };
+}
+
+export function hitHandle(
+  pointX: number,
+  pointY: number,
+  block: TextBlock,
+  measure: (text: string) => number,
+  canvasWidth: number,
+  canvasHeight: number,
+  displayScale: number,
+): HandleKind | null {
+  const frame = blockFrame(measure, block, canvasWidth, canvasHeight);
+  const points = handlePoints(frame, displayScale);
+  const radius = 22 / displayScale;
+  const order: HandleKind[] = ["rotate", "nw", "ne", "sw", "se"];
+  let closest: HandleKind | null = null;
+  let closestDistance = radius;
+  for (const kind of order) {
+    const point = points[kind];
+    const distance = Math.hypot(point.x - pointX, point.y - pointY);
+    if (distance <= closestDistance) {
+      closest = kind;
+      closestDistance = distance;
+    }
+  }
+  return closest;
+}
+
+export function scaleBlockAroundCenter(
+  block: TextBlock,
+  ratio: number,
+  measureFor: (block: TextBlock) => (text: string) => number,
+  canvasWidth: number,
+  canvasHeight: number,
+): TextBlock {
+  const safeRatio = clamp(ratio, 0.15, 8);
+  const start = blockFrame(measureFor(block), block, canvasWidth, canvasHeight);
+  const next: TextBlock = {
+    ...block,
+    fontSize: clamp(block.fontSize * safeRatio, 8, 2400),
+    width: clamp(block.width * safeRatio, 0.05, 4),
+    letterSpacing: block.letterSpacing * safeRatio,
+  };
+  const laid = blockFrame(measureFor(next), next, canvasWidth, canvasHeight);
+  return {
+    ...next,
+    x: next.x + (start.centerX - laid.centerX) / canvasWidth,
+    y: next.y + (start.centerY - laid.centerY) / canvasHeight,
+  };
 }
 
 export function realign(

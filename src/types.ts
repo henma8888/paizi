@@ -18,6 +18,8 @@ export type TextBlock = {
   align: Align;
   lineHeight: number;
   letterSpacing: number;
+  /** Clockwise degrees. */
+  rotation: number;
 };
 
 export type Project = {
