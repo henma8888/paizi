@@ -48,7 +48,7 @@ export function isDarkColor(hex: string): boolean {
 export function createBlock(partial: Partial<TextBlock> = {}): TextBlock {
   return {
     id: partial.id ?? createId(),
-    text: partial.text ?? "輸入文字",
+    text: partial.text ?? "",
     x: partial.x ?? 0.5,
     y: partial.y ?? 0.34,
     width: partial.width ?? 0.86,
@@ -61,7 +61,7 @@ export function createBlock(partial: Partial<TextBlock> = {}): TextBlock {
     direction: partial.direction ?? "horizontal",
     lineHeight: partial.lineHeight ?? 1.35,
     letterSpacing: partial.letterSpacing ?? 4,
-    rotation: partial.rotation ?? 0,
+    rotation: 0,
     plate: partial.plate ?? defaultPlate(),
     frame: partial.frame ?? defaultFrame(),
     outline: partial.outline ?? defaultOutline(),
@@ -81,45 +81,25 @@ export function defaultProject(): Project {
     blocks: [
       createBlock({
         id: "sticker-main",
-        text: "今日份快樂\n慢慢生活",
+        text: "",
         x: 0.5,
-        y: 0.34,
+        y: 0.42,
         width: 0.84,
         fontId: "lxgw-wenkai",
-        fontSize: 112,
+        fontSize: 108,
         fontWeight: 700,
         color: "#1c1915",
         align: "center",
         direction: "horizontal",
         lineHeight: 1.38,
-        letterSpacing: 6,
-        frame: { kind: "highlighter", fill: "#fff066", stroke: "#1c1915", strokeWidth: 0, imageId: "", opacity: 0.85 },
+        letterSpacing: 4,
       }),
     ],
   };
 }
 
 export function blankProject(): Project {
-  const square = PRESETS.find((item) => item.id === "square") ?? PRESETS[0];
-  return {
-    version: 1,
-    presetId: square.id,
-    width: square.width,
-    height: square.height,
-    background: { mode: "transparent", color: "#f6f1e7" },
-    blocks: [
-      createBlock({
-        id: "sticker-main",
-        text: "輸入限動文字",
-        x: 0.5,
-        y: 0.42,
-        fontId: "lxgw-wenkai",
-        fontSize: 108,
-        fontWeight: 700,
-        color: "#1c1915",
-      }),
-    ],
-  };
+  return defaultProject();
 }
 
 function numberOr(value: unknown, fallback: number): number {
@@ -237,7 +217,7 @@ function sanitizeBlock(value: unknown): TextBlock | null {
     direction,
     lineHeight: Math.min(2.4, Math.max(0.8, numberOr(block.lineHeight, 1.35))),
     letterSpacing: Math.min(400, Math.max(-40, numberOr(block.letterSpacing, 0))),
-    rotation: numberOr(block.rotation, 0),
+    rotation: 0,
     plate: sanitizePlate(block.plate),
     frame: sanitizeFrame(block.frame),
     outline: sanitizeOutline(block.outline),
@@ -298,10 +278,15 @@ export function loadProject(): Project {
     if (!raw) return defaultProject();
     const parsed = sanitizeProject(JSON.parse(raw));
     if (!parsed || parsed.blocks.length === 0) return defaultProject();
+    const first = parsed.blocks[0];
+    const isOldDemo = first.text === "今日份快樂\n慢慢生活" || first.text === "輸入限動文字";
+    const cleaned: TextBlock = isOldDemo
+      ? { ...first, text: "", rotation: 0, frame: defaultFrame() }
+      : { ...first, rotation: 0 };
     return {
       ...parsed,
       background: { ...parsed.background, mode: "transparent" },
-      blocks: [parsed.blocks[0]],
+      blocks: [cleaned],
     };
   } catch {
     return defaultProject();

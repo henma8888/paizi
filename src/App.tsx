@@ -27,6 +27,11 @@ import type { Align, BrushTool, CustomFont, PreviewBackdrop, Project, SavedStyle
 
 type ToolTab = "font" | "color" | "brush" | "outline" | "templates";
 
+type BeforeInstallPromptEvent = Event & {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+};
+
 function BrandIcon() {
   return (
     <svg viewBox="0 0 64 64" fill="none" aria-hidden="true" className="brand-svg">
@@ -66,9 +71,31 @@ export function App() {
   const [copying, setCopying] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [styleName, setStyleName] = useState("");
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
 
   const activeBlock = project.blocks[0];
   const fonts = [...BUILTIN_FONTS, ...customFonts];
+  const hasContent = Boolean(activeBlock && (activeBlock.text.length > 0 || (activeBlock.strokes?.length ?? 0) > 0));
+
+  useEffect(() => {
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => undefined);
+    }
+    const onPrompt = (event: Event) => {
+      event.preventDefault();
+      setInstallPrompt(event as BeforeInstallPromptEvent);
+    };
+    const onInstalled = () => {
+      setInstallPrompt(null);
+      setMessage("已安裝為應用程式！");
+    };
+    window.addEventListener("beforeinstallprompt", onPrompt);
+    window.addEventListener("appinstalled", onInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onPrompt);
+      window.removeEventListener("appinstalled", onInstalled);
+    };
+  }, []);
 
   useEffect(() => {
     const timer = window.setTimeout(() => saveProject(project), 180);
@@ -164,8 +191,15 @@ export function App() {
     if (activeBlock?.fontId === id) updateBlock({ fontId: "lxgw-wenkai" });
   }
 
+  async function onInstallApp() {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    const choice = await installPrompt.userChoice;
+    if (choice.outcome === "accepted") setInstallPrompt(null);
+  }
+
   async function onCopySticker() {
-    if (!activeBlock) return;
+    if (!activeBlock || !hasContent) return;
     setCopying(true);
     setMessage(null);
     try {
@@ -185,7 +219,7 @@ export function App() {
   }
 
   async function onDownloadPng() {
-    if (!activeBlock) return;
+    if (!activeBlock || !hasContent) return;
     setDownloading(true);
     setMessage(null);
     try {
@@ -248,16 +282,26 @@ export function App() {
           </div>
         </div>
         <div className="top-actions">
+          {installPrompt ? (
+            <button className="install-btn" type="button" onClick={() => void onInstallApp()}>
+              安裝
+            </button>
+          ) : null}
           <button
             className="secondary-btn"
             type="button"
             onClick={() => void onDownloadPng()}
-            disabled={downloading}
+            disabled={downloading || !hasContent}
             aria-label="下載透明 PNG"
           >
             {downloading ? "匯出…" : "下載"}
           </button>
-          <button className="primary" type="button" onClick={() => void onCopySticker()} disabled={copying}>
+          <button
+            className="primary"
+            type="button"
+            onClick={() => void onCopySticker()}
+            disabled={copying || !hasContent}
+          >
             {copying ? "複製緊…" : "複製貼圖"}
           </button>
         </div>
@@ -328,7 +372,7 @@ export function App() {
             </div>
             <textarea
               aria-label="輸入限動文字"
-              placeholder="喺呢度打字，可以按換行分多行…"
+              placeholder="喺呢度輸入文字，空格同換行都會完整保留…"
               value={activeBlock.text}
               rows={2}
               maxLength={800}
@@ -454,18 +498,6 @@ export function App() {
                     step={0.05}
                     value={activeBlock.lineHeight}
                     onChange={(event) => updateBlock({ lineHeight: Number(event.target.value) })}
-                  />
-                  <div className="slider-label">
-                    <span>旋轉角度</span>
-                    <span>{Math.round(activeBlock.rotation)}°</span>
-                  </div>
-                  <input
-                    aria-label="旋轉角度"
-                    type="range"
-                    min={-45}
-                    max={45}
-                    value={Math.min(45, Math.max(-45, Math.round(activeBlock.rotation)))}
-                    onChange={(event) => updateBlock({ rotation: Number(event.target.value) })}
                   />
                 </div>
               </div>

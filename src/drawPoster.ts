@@ -1,5 +1,5 @@
 import { applyFont } from "./fonts";
-import { blockFrame, frameOuterBounds, handlePoints, layoutBlock, plateBounds, rotatePoint, rotatedArtworkBox } from "./textLayout";
+import { blockFrame, frameOuterBounds, handlePoints, layoutBlock, plateBounds, rotatedArtworkBox, strokesBounds } from "./textLayout";
 import type { Bounds, LaidLine } from "./textLayout";
 import type { BrushStroke, CustomFont, Project, TextBlock } from "./types";
 
@@ -246,6 +246,7 @@ function drawBlock(
 ): void {
   // 1. Freehand brush strokes sit in canvas space behind the text.
   drawFreehandStrokes(ctx, block.strokes, project.width, project.height);
+  if (block.text.length === 0) return;
 
   applyFont(ctx, block, customFonts);
   const measure = (text: string) => ctx.measureText(text).width;
@@ -618,12 +619,12 @@ function drawGuide(
   customFonts: CustomFont[],
   displayScale: number,
 ): void {
+  if (block.text.length === 0) return;
   applyFont(ctx, block, customFonts);
   const measure = (text: string) => ctx.measureText(text).width;
   const frame = blockFrame(measure, block, project.width, project.height);
   const pad = 12 / displayScale;
   const handles = handlePoints(frame, displayScale);
-  const stem = rotatePoint(frame.centerX, frame.bounds.top - pad, frame.centerX, frame.centerY, frame.rotation);
   withRotation(ctx, frame.centerX, frame.centerY, frame.rotation, () => {
     ctx.save();
     ctx.strokeStyle = "#d96846";
@@ -641,12 +642,8 @@ function drawGuide(
   ctx.strokeStyle = "#d96846";
   ctx.fillStyle = "#fffdf8";
   ctx.lineWidth = 2 / displayScale;
-  ctx.beginPath();
-  ctx.moveTo(stem.x, stem.y);
-  ctx.lineTo(handles.rotate.x, handles.rotate.y);
-  ctx.stroke();
   const radius = 7.5 / displayScale;
-  for (const point of [handles.nw, handles.ne, handles.sw, handles.se, handles.rotate]) {
+  for (const point of [handles.nw, handles.ne, handles.sw, handles.se]) {
     ctx.beginPath();
     ctx.arc(point.x, point.y, radius, 0, Math.PI * 2);
     ctx.fill();
@@ -667,7 +664,10 @@ export function paintTightLine(
   applyFont(measureCanvas, block, customFonts);
   const measure = (text: string) => measureCanvas.measureText(text).width;
   const frame = blockFrame(measure, block, project.width, project.height);
-  const box = rotatedArtworkBox(block, frame.bounds, frame.centerX, frame.centerY, project.width, project.height);
+  const box =
+    block.text.length === 0
+      ? (strokesBounds(block.strokes, project.width, project.height) ?? frame.bounds)
+      : rotatedArtworkBox(block, frame.bounds, frame.centerX, frame.centerY, project.width, project.height);
   const pad = 12;
   const left = Math.floor(box.left) - pad;
   const top = Math.floor(box.top) - pad;

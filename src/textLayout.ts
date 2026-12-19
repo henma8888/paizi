@@ -74,15 +74,17 @@ function wrapParagraph(measure: (text: string) => number, text: string, maxWidth
   const lines: string[] = [];
   let line = "";
   const push = () => {
-    lines.push(line.replace(/[ \t]+$/g, ""));
+    lines.push(line);
     line = "";
   };
 
   for (const token of tokenize(text)) {
     if (token === " " || token === "\t") {
-      if (!line) continue;
-      if (measure(`${line} `) <= maxWidth) line += " ";
-      else push();
+      const space = token === "\t" ? "  " : " ";
+      if (line && measure(line + space) > maxWidth) {
+        push();
+      }
+      line += space;
       continue;
     }
     if (line && measure(line + token) > maxWidth) push();
@@ -102,7 +104,7 @@ function wrapParagraph(measure: (text: string) => number, text: string, maxWidth
     line += token;
   }
 
-  if (line || lines.length === 0) lines.push(line.replace(/[ \t]+$/g, ""));
+  if (line || lines.length === 0) lines.push(line);
   return applyKinsoku(lines);
 }
 
@@ -522,7 +524,7 @@ export function hitHandle(
   const frame = blockFrame(measure, block, canvasWidth, canvasHeight);
   const points = handlePoints(frame, displayScale);
   const radius = 22 / displayScale;
-  const order: HandleKind[] = ["rotate", "nw", "ne", "sw", "se"];
+  const order: HandleKind[] = ["nw", "ne", "sw", "se"];
   let closest: HandleKind | null = null;
   let closestDistance = radius;
   for (const kind of order) {

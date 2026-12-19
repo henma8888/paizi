@@ -136,7 +136,8 @@ button:disabled {
   flex: none;
 }
 
-.secondary-btn {
+.secondary-btn,
+.install-btn {
   min-height: 38px;
   padding: 0 12px;
   border: 1px solid var(--line);
@@ -145,6 +146,12 @@ button:disabled {
   font-size: 13px;
   font-weight: 600;
   color: var(--ink);
+}
+
+.install-btn {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .primary {
@@ -242,6 +249,24 @@ button:disabled {
 
 .sheet canvas.drawing {
   cursor: crosshair;
+}
+
+.stage-empty {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.sheet.backdrop-dark .stage-empty,
+.sheet.backdrop-story .stage-empty {
+  color: rgba(255, 253, 248, 0.72);
 }
 
 .stage-bar {
