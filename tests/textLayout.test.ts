@@ -6,6 +6,8 @@ import {
   artworkLocalBounds,
   blockFrame,
   centerHorizontally,
+  handlePoints,
+  hitHandle,
   hitTest,
   layoutBlock,
   rotatedArtworkBox,
@@ -56,6 +58,12 @@ describe("wrapText", () => {
     const lines = wrapText(measure, "Hello", 30);
     assert.equal(lines.join(""), "Hello");
     assert.ok(lines.length > 1);
+  });
+
+  it("preserves leading, consecutive, and trailing spaces", () => {
+    assert.deepEqual(wrapText(measure, "  你好  世界  ", 500), ["  你好  世界  "]);
+    assert.deepEqual(wrapText(measure, "   ", 500), ["   "]);
+    assert.deepEqual(wrapText(measure, "  甲\n   乙  ", 500), ["  甲", "   乙  "]);
   });
 });
 
@@ -162,14 +170,25 @@ describe("layout", () => {
 });
 
 describe("project", () => {
-  it("starts as a transparent square sticker project", () => {
+  it("starts empty as a transparent square sticker project without rotation", () => {
     const project = defaultProject();
     assert.equal(project.width, 1080);
     assert.equal(project.height, 1080);
     assert.equal(project.presetId, "square");
     assert.equal(project.background.mode, "transparent");
+    assert.equal(project.blocks[0]?.text, "");
+    assert.equal(project.blocks[0]?.rotation, 0);
+    assert.equal(project.blocks[0]?.frame.kind, "none");
     assert.ok(COLOR_PALETTES.length >= 4);
     assert.ok(BUILTIN_STYLE_PRESETS.length >= 6);
+  });
+
+  it("disables the rotation handle in hitHandle", () => {
+    const item = block({ text: "你好", x: 0.5, y: 0.5, align: "center", fontSize: 20 });
+    const frame = blockFrame(measure, item, 400, 400);
+    const points = handlePoints(frame, 1);
+    assert.equal(hitHandle(points.rotate.x, points.rotate.y, item, measure, 400, 400, 1), null);
+    assert.equal(hitHandle(points.se.x, points.se.y, item, measure, 400, 400, 1), "se");
   });
 
   it("names transparent exports apart from solid ones", () => {
