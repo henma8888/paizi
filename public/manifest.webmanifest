@@ -1,0 +1,32 @@
+{
+  "id": "/paizi/",
+  "name": "下筆排字 · IG 限動文字貼紙",
+  "short_name": "下筆排字",
+  "description": "用自訂字體、筆刷、底色、外框同陰影整 IG 限動去背文字貼紙，一鍵複製貼上。",
+  "start_url": "/paizi/",
+  "scope": "/paizi/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f3efe6",
+  "theme_color": "#1c4d3e",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
