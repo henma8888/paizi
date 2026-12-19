@@ -42,7 +42,6 @@ type Gesture =
       centerY: number;
       startDistance: number;
     }
-  | { kind: "rotate"; id: string; block: TextBlock; centerX: number; centerY: number; startAngle: number }
   | {
       kind: "pinch";
       id: string;
@@ -50,7 +49,6 @@ type Gesture =
       centerX: number;
       centerY: number;
       startDistance: number;
-      startAngle: number;
     };
 
 const BACKDROPS: Array<[PreviewBackdrop, string]> = [
@@ -161,7 +159,7 @@ export function PosterCanvas({
     return project.blocks.find((block) => block.id === selectedId) ?? project.blocks[0];
   }
 
-  function applyScale(gesture: Extract<Gesture, { kind: "scale" | "pinch" }>, ratio: number, rotation?: number) {
+  function applyScale(gesture: Extract<Gesture, { kind: "scale" | "pinch" }>, ratio: number) {
     const scaled = scaleBlockAroundCenter(
       gesture.block,
       ratio,
@@ -169,7 +167,7 @@ export function PosterCanvas({
       project.width,
       project.height,
     );
-    onCommit(gesture.id, rotation === undefined ? scaled : { ...scaled, rotation });
+    onCommit(gesture.id, { ...scaled, rotation: 0 });
   }
 
   function onPointerDown(event: ReactPointerEvent<HTMLCanvasElement>) {
@@ -211,12 +209,13 @@ export function PosterCanvas({
           centerX: frame.centerX,
           centerY: frame.centerY,
           startDistance: Math.max(1, Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y)),
-          startAngle: Math.atan2(points[1].y - points[0].y, points[1].x - points[0].x),
         };
         setDragging(true);
       }
       return;
     }
+
+    if (current.text.length === 0) return;
 
     const handle: HandleKind | null = hitHandle(
       point.x,
@@ -227,26 +226,16 @@ export function PosterCanvas({
       project.height,
       displayScale,
     );
-    if (handle) {
+    if (handle && handle !== "rotate") {
       const frame = blockFrame(measurerFor(current, customFonts), current, project.width, project.height);
-      gestureRef.current =
-        handle === "rotate"
-          ? {
-              kind: "rotate",
-              id: current.id,
-              block: current,
-              centerX: frame.centerX,
-              centerY: frame.centerY,
-              startAngle: Math.atan2(point.y - frame.centerY, point.x - frame.centerX),
-            }
-          : {
-              kind: "scale",
-              id: current.id,
-              block: current,
-              centerX: frame.centerX,
-              centerY: frame.centerY,
-              startDistance: Math.max(1, Math.hypot(point.x - frame.centerX, point.y - frame.centerY)),
-            };
+      gestureRef.current = {
+        kind: "scale",
+        id: current.id,
+        block: current,
+        centerX: frame.centerX,
+        centerY: frame.centerY,
+        startDistance: Math.max(1, Math.hypot(point.x - frame.centerX, point.y - frame.centerY)),
+      };
       setDragging(true);
       return;
     }
@@ -290,12 +279,7 @@ export function PosterCanvas({
       const points = [...pointersRef.current.values()];
       if (points.length < 2) return;
       const distance = Math.max(1, Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y));
-      const angle = Math.atan2(points[1].y - points[0].y, points[1].x - points[0].x);
-      applyScale(
-        gesture,
-        distance / gesture.startDistance,
-        gesture.block.rotation + ((angle - gesture.startAngle) * 180) / Math.PI,
-      );
+      applyScale(gesture, distance / gesture.startDistance);
       return;
     }
 
@@ -313,14 +297,7 @@ export function PosterCanvas({
     if (gesture.kind === "scale") {
       const distance = Math.max(1, Math.hypot(point.x - gesture.centerX, point.y - gesture.centerY));
       applyScale(gesture, distance / gesture.startDistance);
-      return;
     }
-
-    const angle = Math.atan2(point.y - gesture.centerY, point.x - gesture.centerX);
-    onCommit(gesture.id, {
-      ...gesture.block,
-      rotation: gesture.block.rotation + ((angle - gesture.startAngle) * 180) / Math.PI,
-    });
   }
 
   function onPointerUp(event: ReactPointerEvent<HTMLCanvasElement>) {
@@ -337,19 +314,22 @@ export function PosterCanvas({
   }
 
   const fontNote = fontStatus === "loading" ? "字型載入中…" : fontStatus === "slow" ? "部分字型載入較慢" : "";
+  const currentBlock = activeBlock();
+  const isEmpty = Boolean(currentBlock && currentBlock.text.length === 0 && (currentBlock.strokes?.length ?? 0) === 0);
 
   return (
     <div className="stage" ref={stageRef}>
       <div className={`sheet backdrop-${backdrop}`} style={{ width: fit.width, height: fit.height }}>
         <canvas
           ref={canvasRef}
-          aria-label={drawMode ? "手繪筆刷畫板。直接用手指或滑鼠喺文字後面畫筆觸" : "貼紙預覽。拖動搬位，拉角位大細，拉圓點旋轉"}
+          aria-label={drawMode ? "手繪筆刷畫板。直接用手指或滑鼠喺文字後面畫筆觸" : "貼紙預覽。拖動搬位，拉角位或兩指拉大拉細"}
           className={drawMode ? "drawing" : dragging ? "dragging" : undefined}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
         />
+        {isEmpty && !drawMode ? <p className="stage-empty">喺下面輸入文字即可預覽</p> : null}
       </div>
       <div className="stage-bar">
         <div className="backdrop-pills" role="group" aria-label="預覽背景（唔影響去背匯出）">
