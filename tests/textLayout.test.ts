@@ -1,8 +1,17 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { defaultProject, resizeProject, sanitizeProject } from "../src/project";
-import { exportFilename, mmToPx, PRESETS } from "../src/presets";
-import { artworkLocalBounds, blockFrame, centerHorizontally, hitTest, layoutBlock, scaleBlockAroundCenter, wrapText } from "../src/textLayout";
+import { BUILTIN_STYLE_PRESETS, COLOR_PALETTES, exportFilename, mmToPx, PRESETS } from "../src/presets";
+import {
+  artworkLocalBounds,
+  blockFrame,
+  centerHorizontally,
+  hitTest,
+  layoutBlock,
+  rotatedArtworkBox,
+  scaleBlockAroundCenter,
+  wrapText,
+} from "../src/textLayout";
 import type { TextBlock } from "../src/types";
 
 const measure = (text: string) => [...text].length * 10;
@@ -19,12 +28,15 @@ function block(partial: Partial<TextBlock>): TextBlock {
     fontWeight: 400,
     color: "#111111",
     align: "left",
+    direction: "horizontal",
     lineHeight: 1,
     letterSpacing: 0,
     rotation: 0,
-    plate: { mode: "none", color: "#ffffff", padding: 10 },
-    frame: { kind: "none", fill: "#ffffff", stroke: "#111111", strokeWidth: 4, imageId: "" },
+    plate: { mode: "none", color: "#ffffff", padding: 10, radius: 16, opacity: 0.9 },
+    frame: { kind: "none", fill: "#ffffff", stroke: "#111111", strokeWidth: 4, imageId: "", opacity: 0.85 },
     outline: { width: 0, color: "#111111" },
+    shadow: { preset: "none", color: "#111111", blur: 0, offsetX: 0, offsetY: 0, opacity: 0 },
+    strokes: [],
     ...partial,
   };
 }
@@ -56,6 +68,14 @@ describe("layout", () => {
     assert.ok(Math.abs(visualCenter - 50) < 0.01);
   });
 
+  it("lays out vertical Traditional Chinese columns right-to-left", () => {
+    const item = block({ text: "甲乙\n丙丁", x: 0.5, y: 0.2, align: "center", direction: "vertical", fontSize: 20, lineHeight: 1.4 });
+    const laid = layoutBlock(measure, item, 400, 400);
+    assert.equal(laid.lines.length, 2);
+    assert.ok(laid.lines[0].x > laid.lines[1].x);
+    assert.ok(laid.bounds.height >= 40);
+  });
+
   it("keeps the visual center when the text is scaled", () => {
     const item = block({ text: "ab", x: 0.5, y: 0.2, align: "center", fontSize: 10, rotation: 0 });
     const before = blockFrame(measure, item, 100, 100);
@@ -78,8 +98,8 @@ describe("layout", () => {
   it("keeps plate and frame sizes in proportion when scaling", () => {
     const item = block({
       text: "ab",
-      plate: { mode: "solid", color: "#ffffff", padding: 10 },
-      frame: { kind: "rect", fill: "#ffffff", stroke: "#111111", strokeWidth: 4, imageId: "" },
+      plate: { mode: "solid", color: "#ffffff", padding: 10, radius: 12, opacity: 0.9 },
+      frame: { kind: "rect", fill: "#ffffff", stroke: "#111111", strokeWidth: 4, imageId: "", opacity: 0.9 },
       outline: { width: 2, color: "#111111" },
     });
     const scaled = scaleBlockAroundCenter(item, 2, () => measure, 200, 200);
@@ -88,11 +108,31 @@ describe("layout", () => {
     assert.equal(scaled.outline.width, 4);
   });
 
+  it("expands bounds for highlighter, shadow, and freehand strokes", () => {
+    const highlighted = block({
+      text: "你好",
+      x: 0.5,
+      y: 0.4,
+      align: "center",
+      fontSize: 20,
+      frame: { kind: "highlighter", fill: "#fff066", stroke: "#111111", strokeWidth: 0, imageId: "", opacity: 0.85 },
+      shadow: { preset: "soft", color: "#000000", blur: 10, offsetX: 4, offsetY: 6, opacity: 0.5 },
+      strokes: [{ id: "s1", tool: "calligraphy", color: "#d96846", size: 20, opacity: 0.9, points: [{ x: 0.1, y: 0.1 }] }],
+    });
+    const frame = blockFrame(measure, highlighted, 200, 200);
+    const local = artworkLocalBounds(highlighted, frame.bounds);
+    assert.ok(local.left < frame.bounds.left);
+    assert.ok(local.bottom > frame.bounds.bottom);
+    const full = rotatedArtworkBox(highlighted, frame.bounds, frame.centerX, frame.centerY, 200, 200);
+    assert.ok(full.left <= 20);
+    assert.ok(full.top <= 20);
+  });
+
   it("expands a solid plate and squares a short frame", () => {
     const plated = block({
       text: "ab",
       fontSize: 10,
-      plate: { mode: "solid", color: "#ffffff", padding: 8 },
+      plate: { mode: "solid", color: "#ffffff", padding: 8, radius: 10, opacity: 0.9 },
     });
     const text = layoutBlock(measure, plated, 200, 200).bounds;
     const art = artworkLocalBounds(plated, text);
@@ -103,8 +143,8 @@ describe("layout", () => {
       text: "aaaa",
       fontSize: 10,
       lineHeight: 1,
-      plate: { mode: "none", color: "#ffffff", padding: 0 },
-      frame: { kind: "square", fill: "#ffffff", stroke: "#111111", strokeWidth: 2, imageId: "" },
+      plate: { mode: "none", color: "#ffffff", padding: 0, radius: 0, opacity: 1 },
+      frame: { kind: "square", fill: "#ffffff", stroke: "#111111", strokeWidth: 2, imageId: "", opacity: 1 },
     });
     const wideText = layoutBlock(measure, wide, 400, 400).bounds;
     const square = artworkLocalBounds(wide, wideText);
@@ -122,18 +162,20 @@ describe("layout", () => {
 });
 
 describe("project", () => {
-  it("starts as an Instagram story", () => {
+  it("starts as a transparent square sticker project", () => {
     const project = defaultProject();
     assert.equal(project.width, 1080);
-    assert.equal(project.height, 1920);
-    assert.equal(project.presetId, "story");
-    assert.equal(project.background.mode, "solid");
+    assert.equal(project.height, 1080);
+    assert.equal(project.presetId, "square");
+    assert.equal(project.background.mode, "transparent");
+    assert.ok(COLOR_PALETTES.length >= 4);
+    assert.ok(BUILTIN_STYLE_PRESETS.length >= 6);
   });
 
   it("names transparent exports apart from solid ones", () => {
     const project = defaultProject();
-    assert.equal(exportFilename(project), "排字-限時動態-1080x1920-純色.png");
-    assert.match(exportFilename({ ...project, background: { mode: "transparent", color: "#ffffff" } }), /透明/);
+    assert.equal(exportFilename(project), "排字-正方形-1080x1080-透明.png");
+    assert.match(exportFilename({ ...project, background: { mode: "solid", color: "#ffffff" } }), /純色/);
   });
 
   it("keeps an old save transparent behind the glyphs", () => {
@@ -163,6 +205,8 @@ describe("project", () => {
     assert.equal(saved?.blocks[0]?.plate.mode, "none");
     assert.equal(saved?.blocks[0]?.frame.kind, "none");
     assert.equal(saved?.blocks[0]?.outline.width, 0);
+    assert.equal(saved?.blocks[0]?.shadow?.preset, "none");
+    assert.equal(saved?.blocks[0]?.direction, "horizontal");
   });
 
   it("rejects a corrupt save", () => {
@@ -189,6 +233,6 @@ describe("project", () => {
     assert.equal(a4?.millimetres?.width, 210);
     const resized = resizeProject(defaultProject(), a4?.width ?? 0, a4?.height ?? 0);
     assert.equal(resized.presetId, "a4");
-    assert.ok(resized.blocks[1].fontSize > defaultProject().blocks[1].fontSize);
+    assert.ok(resized.blocks[0].fontSize > defaultProject().blocks[0].fontSize);
   });
 });
