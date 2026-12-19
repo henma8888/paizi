@@ -2,9 +2,13 @@ import { openPaiziDb } from "./idb";
 import type { CustomFont, FontChoice, Project, TextBlock } from "./types";
 
 export const BUILTIN_FONTS: FontChoice[] = [
-  { id: "chiron-hei", family: "Chiron Hei HK", label: "昭源黑體", kind: "builtin" },
-  { id: "noto-sans", family: "Noto Sans HK", label: "思源黑體", kind: "builtin" },
-  { id: "noto-serif", family: "Noto Serif HK", label: "思源明體", kind: "builtin" },
+  { id: "lxgw-wenkai", family: "LXGW WenKai TC", label: "霞鶩文楷", tag: "手寫", kind: "builtin" },
+  { id: "noto-serif", family: "Noto Serif HK", label: "思源明體", tag: "文青", kind: "builtin" },
+  { id: "zen-maru", family: "Zen Maru Gothic", label: "丸圓體", tag: "可愛", kind: "builtin" },
+  { id: "chiron-hei", family: "Chiron Hei HK", label: "昭源黑體", tag: "港式", kind: "builtin" },
+  { id: "klee-one", family: "Klee One", label: "手札楷體", tag: "清秀", kind: "builtin" },
+  { id: "shippori-mincho", family: "Shippori Mincho", label: "日系明朝", tag: "雜誌", kind: "builtin" },
+  { id: "noto-sans", family: "Noto Sans HK", label: "思源黑體", tag: "現代", kind: "builtin" },
 ];
 
 const STORE = "fonts";
@@ -31,7 +35,7 @@ export function fontById(id: string, customFonts: CustomFont[]): FontChoice {
 export function fontStack(id: string, customFonts: CustomFont[]): string {
   const font = fontById(id, customFonts);
   if (font.kind === "custom") return `"${font.family}", "Noto Sans HK", sans-serif`;
-  return `"${font.family}", "Noto Sans HK", "Noto Sans CJK HK", "WenQuanYi Micro Hei", sans-serif`;
+  return `"${font.family}", "Noto Sans HK", "Noto Sans CJK HK", sans-serif`;
 }
 
 export function labelFromFilename(name: string): string {

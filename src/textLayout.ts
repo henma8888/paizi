@@ -1,4 +1,4 @@
-import type { Align, TextBlock } from "./types";
+import type { Align, BrushStroke, TextBlock } from "./types";
 
 const NO_LINE_START = new Set("，。、！？：；」』）】》〉,…,.!?;:)]}".split(""));
 
@@ -7,6 +7,7 @@ export type LaidLine = {
   x: number;
   y: number;
   width: number;
+  height: number;
 };
 
 export type Bounds = {
@@ -119,6 +120,24 @@ export function wrapText(measure: (text: string) => number, text: string, maxWid
   return lines.length ? lines : [""];
 }
 
+function wrapVertical(text: string, maxCharsPerCol: number): string[] {
+  const limit = Math.max(1, maxCharsPerCol);
+  const columns: string[] = [];
+  for (const paragraph of text.split("\n")) {
+    if (paragraph === "") {
+      columns.push("");
+      continue;
+    }
+    const chars = [...paragraph];
+    const parts: string[] = [];
+    for (let i = 0; i < chars.length; i += limit) {
+      parts.push(chars.slice(i, i + limit).join(""));
+    }
+    columns.push(...applyKinsoku(parts));
+  }
+  return columns.length ? columns : [""];
+}
+
 function lineX(align: Align, anchor: number, lineWidth: number): number {
   if (align === "center") return anchor - lineWidth / 2;
   if (align === "right") return anchor - lineWidth;
@@ -127,10 +146,52 @@ function lineX(align: Align, anchor: number, lineWidth: number): number {
 
 export function layoutBlock(
   measure: (text: string) => number,
-  block: Pick<TextBlock, "text" | "x" | "y" | "width" | "fontSize" | "lineHeight" | "align">,
+  block: Pick<TextBlock, "text" | "x" | "y" | "width" | "fontSize" | "lineHeight" | "align"> &
+    Partial<Pick<TextBlock, "direction" | "letterSpacing">>,
   canvasWidth: number,
   canvasHeight: number,
 ): LaidBlock {
+  if (block.direction === "vertical") {
+    const charStep = Math.max(block.fontSize * 0.65, block.fontSize + (block.letterSpacing ?? 0));
+    const maxColHeight = Math.max(block.fontSize * 2, canvasHeight * 0.72);
+    const maxChars = Math.max(1, Math.floor(maxColHeight / charStep));
+    const cols = block.text.length ? wrapVertical(block.text, maxChars) : [""];
+    const colPitch = block.fontSize * block.lineHeight;
+    const totalWidth = Math.max(1, cols.length) * colPitch;
+    const anchor = block.x * canvasWidth;
+    const startLeft = lineX(block.align, anchor, totalWidth);
+    const top = block.y * canvasHeight;
+
+    const lines: LaidLine[] = cols.map((text, index) => {
+      const charCount = Math.max(1, [...text].length);
+      const colHeight = text ? (charCount - 1) * charStep + block.fontSize : block.fontSize;
+      // Right-to-left column progression for Traditional Chinese vertical typography.
+      const colX = startLeft + (cols.length - 1 - index) * colPitch + (colPitch - block.fontSize) / 2;
+      return {
+        text,
+        x: colX,
+        y: top,
+        width: block.fontSize,
+        height: colHeight,
+      };
+    });
+
+    const left = Math.min(...lines.map((line) => line.x));
+    const right = Math.max(...lines.map((line) => line.x + line.width));
+    const bottom = Math.max(...lines.map((line) => line.y + line.height));
+    return {
+      lines,
+      bounds: {
+        left,
+        top,
+        right,
+        bottom,
+        width: Math.max(right - left, 1),
+        height: Math.max(bottom - top, 1),
+      },
+    };
+  }
+
   const maxWidth = Math.max(8, block.width * canvasWidth);
   const content = block.text.length ? wrapText(measure, block.text, maxWidth) : [""];
   const lineHeight = block.fontSize * block.lineHeight;
@@ -144,6 +205,7 @@ export function layoutBlock(
       x: lineX(block.align, anchor, width),
       y: top + index * lineHeight,
       width,
+      height: block.fontSize,
     };
   });
   const left = Math.min(...lines.map((line) => line.x));
@@ -225,7 +287,7 @@ function expanded(bounds: Bounds, amount: number): Bounds {
   };
 }
 
-function unionBounds(parts: Bounds[]): Bounds {
+export function unionBounds(parts: Bounds[]): Bounds {
   const left = Math.min(...parts.map((part) => part.left));
   const top = Math.min(...parts.map((part) => part.top));
   const right = Math.max(...parts.map((part) => part.right));
@@ -248,13 +310,13 @@ function squareBounds(bounds: Bounds): Bounds {
 }
 
 export function plateBounds(block: TextBlock, textBounds: Bounds): Bounds | null {
-  if (block.plate?.mode !== "solid") return null;
+  if (block.plate?.mode !== "solid" && block.plate?.mode !== "lines") return null;
   return expanded(textBounds, block.plate.padding);
 }
 
 export function frameOuterBounds(block: TextBlock, textBounds: Bounds): Bounds | null {
   if (!block.frame || block.frame.kind === "none") return null;
-  const pad = Math.max(block.fontSize * 0.16, block.plate?.mode === "solid" ? block.plate.padding : 0);
+  const pad = Math.max(block.fontSize * 0.16, block.plate?.mode !== "none" ? block.plate.padding : 0);
   let bounds = expanded(textBounds, pad + block.frame.strokeWidth);
   if (block.frame.kind === "square" || block.frame.kind === "circle") bounds = squareBounds(bounds);
   if (block.frame.kind === "cloud") {
@@ -263,11 +325,55 @@ export function frameOuterBounds(block: TextBlock, textBounds: Bounds): Bounds |
     bounds.height = bounds.bottom - bounds.top;
   }
   if (block.frame.kind === "brush") {
+    const padX = Math.max(block.fontSize * 0.55, bounds.width * 0.16);
+    const padY = Math.max(block.fontSize * 0.28, bounds.height * 0.22);
     bounds = {
-      left: bounds.left - bounds.width * 0.08,
-      right: bounds.right + bounds.width * 0.1,
-      top: bounds.top - bounds.height * 0.16,
-      bottom: bounds.bottom + bounds.height * 0.34,
+      left: bounds.left - padX,
+      right: bounds.right + padX * 1.15,
+      top: bounds.top - padY,
+      bottom: bounds.bottom + padY,
+      width: 0,
+      height: 0,
+    };
+    bounds.width = bounds.right - bounds.left;
+    bounds.height = bounds.bottom - bounds.top;
+  }
+  if (block.frame.kind === "highlighter") {
+    const padX = Math.max(block.fontSize * 0.28, 16);
+    const padY = Math.max(block.fontSize * 0.14, 8);
+    bounds = {
+      left: textBounds.left - padX,
+      right: textBounds.right + padX,
+      top: textBounds.top - padY,
+      bottom: textBounds.bottom + padY,
+      width: 0,
+      height: 0,
+    };
+    bounds.width = bounds.right - bounds.left;
+    bounds.height = bounds.bottom - bounds.top;
+  }
+  if (block.frame.kind === "watercolor") {
+    const padX = Math.max(block.fontSize * 0.52, bounds.width * 0.18);
+    const padY = Math.max(block.fontSize * 0.42, bounds.height * 0.24);
+    bounds = {
+      left: bounds.left - padX,
+      right: bounds.right + padX,
+      top: bounds.top - padY,
+      bottom: bounds.bottom + padY,
+      width: 0,
+      height: 0,
+    };
+    bounds.width = bounds.right - bounds.left;
+    bounds.height = bounds.bottom - bounds.top;
+  }
+  if (block.frame.kind === "tape") {
+    const padX = Math.max(block.fontSize * 0.58, 36);
+    const padY = Math.max(block.fontSize * 0.24, 18);
+    bounds = {
+      left: textBounds.left - padX,
+      right: textBounds.right + padX,
+      top: textBounds.top - padY,
+      bottom: textBounds.bottom + padY,
       width: 0,
       height: 0,
     };
@@ -280,7 +386,19 @@ export function frameOuterBounds(block: TextBlock, textBounds: Bounds): Bounds |
 
 export function artworkLocalBounds(block: TextBlock, textBounds: Bounds): Bounds {
   const outline = block.outline?.width ?? 0;
-  const parts = [expanded(textBounds, outline)];
+  const parts: Bounds[] = [expanded(textBounds, outline)];
+  const shadow = block.shadow;
+  if (shadow && shadow.preset !== "none") {
+    const blurPad = shadow.blur * 1.4 + outline;
+    parts.push({
+      left: textBounds.left + Math.min(0, shadow.offsetX) - blurPad,
+      top: textBounds.top + Math.min(0, shadow.offsetY) - blurPad,
+      right: textBounds.right + Math.max(0, shadow.offsetX) + blurPad,
+      bottom: textBounds.bottom + Math.max(0, shadow.offsetY) + blurPad,
+      width: 0,
+      height: 0,
+    });
+  }
   const plate = plateBounds(block, textBounds);
   const frame = frameOuterBounds(block, textBounds);
   if (plate) parts.push(plate);
@@ -288,11 +406,41 @@ export function artworkLocalBounds(block: TextBlock, textBounds: Bounds): Bounds
   return unionBounds(parts);
 }
 
+export function strokesBounds(
+  strokes: readonly BrushStroke[] | undefined,
+  canvasWidth: number,
+  canvasHeight: number,
+): Bounds | null {
+  if (!strokes || strokes.length === 0) return null;
+  let left = Number.POSITIVE_INFINITY;
+  let top = Number.POSITIVE_INFINITY;
+  let right = Number.NEGATIVE_INFINITY;
+  let bottom = Number.NEGATIVE_INFINITY;
+  let found = false;
+  for (const stroke of strokes) {
+    if (!stroke.points.length) continue;
+    const pad = stroke.tool === "watercolor" ? stroke.size * 1.35 : stroke.size * 0.85;
+    for (const point of stroke.points) {
+      const px = point.x * canvasWidth;
+      const py = point.y * canvasHeight;
+      left = Math.min(left, px - pad);
+      top = Math.min(top, py - pad);
+      right = Math.max(right, px + pad);
+      bottom = Math.max(bottom, py + pad);
+      found = true;
+    }
+  }
+  if (!found) return null;
+  return { left, top, right, bottom, width: right - left, height: bottom - top };
+}
+
 export function rotatedArtworkBox(
   block: TextBlock,
   textBounds: Bounds,
   centerX: number,
   centerY: number,
+  canvasWidth?: number,
+  canvasHeight?: number,
 ): Bounds {
   const local = artworkLocalBounds(block, textBounds);
   const corners = [
@@ -305,7 +453,12 @@ export function rotatedArtworkBox(
   const top = Math.min(...corners.map((corner) => corner.y));
   const right = Math.max(...corners.map((corner) => corner.x));
   const bottom = Math.max(...corners.map((corner) => corner.y));
-  return { left, top, right, bottom, width: right - left, height: bottom - top };
+  const box: Bounds = { left, top, right, bottom, width: right - left, height: bottom - top };
+  if (canvasWidth && canvasHeight) {
+    const brushBox = strokesBounds(block.strokes, canvasWidth, canvasHeight);
+    if (brushBox) return unionBounds([box, brushBox]);
+  }
+  return box;
 }
 
 function insideFrame(block: TextBlock, frame: BlockFrame, x: number, y: number, pad: number): boolean {
@@ -397,7 +550,11 @@ export function scaleBlockAroundCenter(
     fontSize: clamp(block.fontSize * safeRatio, 8, 2400),
     width: clamp(block.width * safeRatio, 0.05, 4),
     letterSpacing: block.letterSpacing * safeRatio,
-    plate: { ...block.plate, padding: block.plate.padding * safeRatio },
+    plate: {
+      ...block.plate,
+      padding: block.plate.padding * safeRatio,
+      radius: (block.plate.radius ?? 16) * safeRatio,
+    },
     frame: { ...block.frame, strokeWidth: block.frame.strokeWidth * safeRatio },
     outline: { ...block.outline, width: block.outline.width * safeRatio },
   };

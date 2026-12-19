@@ -51,6 +51,17 @@ export async function renderLineBlob(
   return posterBlob(canvas);
 }
 
+export async function downloadSticker(
+  block: TextBlock,
+  project: Project,
+  customFonts: CustomFont[],
+  frameImages: FrameImage[] = [],
+): Promise<void> {
+  const blob = await renderLineBlob(block, project, customFonts, frameImages);
+  const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+  saveBlob(blob, `下筆貼紙-${stamp}.png`);
+}
+
 export async function copyLineImage(blobPromise: Promise<Blob>): Promise<"copied" | "shared" | "downloaded"> {
   try {
     if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
@@ -58,7 +69,7 @@ export async function copyLineImage(blobPromise: Promise<Blob>): Promise<"copied
       return "copied";
     }
   } catch {
-    // iOS Safari often refuses image clipboard writes. Try again with the blob, then share or download.
+    // iOS Safari often prefers resolved Blob or Web Share fallback.
   }
   const blob = await blobPromise;
   try {
@@ -69,15 +80,15 @@ export async function copyLineImage(blobPromise: Promise<Blob>): Promise<"copied
   } catch {
     // Share or download the same tight PNG.
   }
-  const file = new File([blob], "排字-複製.png", { type: "image/png" });
+  const file = new File([blob], "下筆貼紙.png", { type: "image/png" });
   try {
     if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
-      await navigator.share({ files: [file], title: "排字" });
+      await navigator.share({ files: [file], title: "下筆排字貼紙" });
       return "shared";
     }
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") return "shared";
   }
-  saveBlob(blob, "排字-複製.png");
+  saveBlob(blob, "下筆貼紙.png");
   return "downloaded";
 }
