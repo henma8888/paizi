@@ -1,4 +1,4 @@
-const CACHE = "paizi-shell-v1";
+const CACHE = "paizi-shell-v2";
 const PRECACHE = ["./", "./index.html", "./manifest.webmanifest", "./favicon.svg", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png"];
 
 self.addEventListener("install", (event) => {
