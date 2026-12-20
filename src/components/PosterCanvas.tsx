@@ -171,6 +171,11 @@ export function PosterCanvas({
   }
 
   function onPointerDown(event: ReactPointerEvent<HTMLCanvasElement>) {
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && (focused.tagName === "TEXTAREA" || focused.tagName === "INPUT")) {
+      focused.blur();
+      window.scrollTo(0, 0);
+    }
     event.preventDefault();
     const point = projectPoint(event);
     pointersRef.current.set(event.pointerId, point);
