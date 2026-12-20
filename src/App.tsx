@@ -98,6 +98,64 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    const resetScroll = () => {
+      if (window.scrollX !== 0 || window.scrollY !== 0) {
+        window.scrollTo(0, 0);
+      }
+      if (document.documentElement.scrollTop !== 0) {
+        document.documentElement.scrollTop = 0;
+      }
+      if (document.body.scrollTop !== 0) {
+        document.body.scrollTop = 0;
+      }
+    };
+
+    const isTyping = () => {
+      const el = document.activeElement;
+      return (
+        el instanceof HTMLElement &&
+        (el.tagName === "TEXTAREA" || el.tagName === "INPUT" || el.isContentEditable)
+      );
+    };
+
+    const timers: number[] = [];
+    const scheduleReset = () => {
+      resetScroll();
+      timers.push(window.setTimeout(() => { if (!isTyping()) resetScroll(); }, 60));
+      timers.push(window.setTimeout(() => { if (!isTyping()) resetScroll(); }, 220));
+      timers.push(window.setTimeout(() => { if (!isTyping()) resetScroll(); }, 450));
+    };
+
+    const onScroll = () => {
+      if (!isTyping()) resetScroll();
+    };
+
+    const vv = window.visualViewport;
+    const onViewportChange = () => {
+      if (!vv) return;
+      const keyboardClosed = vv.height >= window.innerHeight - 100;
+      if (keyboardClosed || !isTyping()) {
+        resetScroll();
+      }
+    };
+
+    window.addEventListener("focusout", scheduleReset);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("orientationchange", scheduleReset);
+    vv?.addEventListener("resize", onViewportChange);
+    vv?.addEventListener("scroll", onViewportChange);
+
+    return () => {
+      for (const id of timers) window.clearTimeout(id);
+      window.removeEventListener("focusout", scheduleReset);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("orientationchange", scheduleReset);
+      vv?.removeEventListener("resize", onViewportChange);
+      vv?.removeEventListener("scroll", onViewportChange);
+    };
+  }, []);
+
+  useEffect(() => {
     const timer = window.setTimeout(() => saveProject(project), 180);
     return () => window.clearTimeout(timer);
   }, [project]);
@@ -389,6 +447,11 @@ export function App() {
                 aria-selected={tab === id}
                 className={tab === id ? "on" : ""}
                 onClick={() => {
+                  const focused = document.activeElement;
+                  if (focused instanceof HTMLElement && (focused.tagName === "TEXTAREA" || focused.tagName === "INPUT")) {
+                    focused.blur();
+                  }
+                  window.scrollTo(0, 0);
                   setTab(id);
                   if (id !== "brush" && drawMode) setDrawMode(false);
                 }}

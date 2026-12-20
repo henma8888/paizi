@@ -21,14 +21,24 @@
 }
 
 html,
-body,
-#root {
+body {
+  position: fixed;
+  inset: 0;
+  width: 100%;
   height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+#root {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
 }
 
 body {
-  margin: 0;
-  overflow: hidden;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -78,15 +88,19 @@ button:disabled {
 }
 
 .app {
-  height: 100dvh;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
   background: var(--paper);
-  position: relative;
 }
 
 /* Top bar */
 .topbar {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -96,6 +110,7 @@ button:disabled {
   border-bottom: 1px solid var(--line);
   background: rgba(243, 239, 230, 0.94);
   backdrop-filter: blur(10px);
+  touch-action: manipulation;
   z-index: 4;
 }
 
@@ -200,6 +215,7 @@ button:disabled {
   align-items: center;
   justify-content: center;
   padding: 10px 14px 34px;
+  touch-action: none;
   background: radial-gradient(ellipse at center, #efe9dd 0%, var(--desk) 75%);
 }
 
@@ -419,6 +435,8 @@ button:disabled {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
   padding: 12px 14px calc(22px + env(safe-area-inset-bottom));
 }
 
