@@ -377,7 +377,9 @@ export function renderHandwritingCanvas(
   stageCanvas.height = height;
   const stageCtx = stageCanvas.getContext("2d");
   if (!stageCtx) return false;
-  stageCtx.putImageData(new ImageData(cutout, width, height), 0, 0);
+  const outImage = stageCtx.createImageData(width, height);
+outImage.data.set(cutout);
+stageCtx.putImageData(outImage, 0, 0);
 
   if (!options?.tightCrop) {
     target.width = width;
