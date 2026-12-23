@@ -1,8 +1,15 @@
 import { useEffect, useState } from "react";
 import { FrameControls, PaletteSwatches } from "./components/FrameControls";
+import { HandwritingStudio } from "./components/HandwritingStudio";
 import { PosterCanvas } from "./components/PosterCanvas";
 import { measurerFor } from "./drawPoster";
-import { copyLineImage, downloadSticker, renderLineBlob } from "./exportPng";
+import { copyLineImage, downloadSticker, renderLineBlob, saveBlob } from "./exportPng";
+import {
+  defaultHandwritingSettings,
+  loadImageFromFile,
+  renderHandwritingBlob,
+  type HandwritingSettings,
+} from "./handwriting";
 import {
   BUILTIN_FONTS,
   fontStack,
@@ -25,6 +32,7 @@ import { BUILTIN_STYLE_PRESETS, WEIGHTS } from "./presets";
 import { centerHorizontally, centerVertically, realign } from "./textLayout";
 import type { Align, BrushTool, CustomFont, PreviewBackdrop, Project, SavedStyle, TextBlock } from "./types";
 
+type AppMode = "text" | "handwriting";
 type ToolTab = "font" | "color" | "brush" | "outline" | "templates";
 
 type BeforeInstallPromptEvent = Event & {
@@ -60,8 +68,11 @@ export function App() {
   const [project, setProject] = useState<Project>(() => loadProject());
   const [customFonts, setCustomFonts] = useState<CustomFont[]>([]);
   const [savedStyles, setSavedStyles] = useState<SavedStyle[]>(() => loadSavedStyles());
+  const [appMode, setAppMode] = useState<AppMode>("text");
   const [tab, setTab] = useState<ToolTab>("font");
   const [backdrop, setBackdrop] = useState<PreviewBackdrop>("transparent");
+  const [hwImage, setHwImage] = useState<HTMLImageElement | null>(null);
+  const [hwSettings, setHwSettings] = useState<HandwritingSettings>(() => defaultHandwritingSettings());
   const [drawMode, setDrawMode] = useState(false);
   const [brushTool, setBrushTool] = useState<BrushTool>("highlighter");
   const [brushColor, setBrushColor] = useState("#fff066");
@@ -75,7 +86,8 @@ export function App() {
 
   const activeBlock = project.blocks[0];
   const fonts = [...BUILTIN_FONTS, ...customFonts];
-  const hasContent = Boolean(activeBlock && (activeBlock.text.length > 0 || (activeBlock.strokes?.length ?? 0) > 0));
+  const hasTextContent = Boolean(activeBlock && (activeBlock.text.length > 0 || (activeBlock.strokes?.length ?? 0) > 0));
+  const hasContent = appMode === "handwriting" ? Boolean(hwImage) : hasTextContent;
 
   useEffect(() => {
     if ("serviceWorker" in navigator) {
@@ -256,12 +268,36 @@ export function App() {
     if (choice.outcome === "accepted") setInstallPrompt(null);
   }
 
+  async function onPickHandwritingFile(file: File) {
+    setMessage(null);
+    try {
+      const loaded = await loadImageFromFile(file);
+      setHwImage(loaded);
+      setHwSettings(defaultHandwritingSettings());
+      setMessage("已載入手寫相片！可以用下面滑桿微調深淺。");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "讀唔到呢張相片。");
+    }
+  }
+
+  function updateHwSettings(patch: Partial<HandwritingSettings>) {
+    setHwSettings((current) => ({ ...current, ...patch }));
+  }
+
   async function onCopySticker() {
-    if (!activeBlock || !hasContent) return;
+    if (!hasContent) return;
     setCopying(true);
     setMessage(null);
     try {
-      const result = await copyLineImage(renderLineBlob(activeBlock, project, customFonts));
+      const blobPromise =
+        appMode === "handwriting"
+          ? hwImage
+            ? renderHandwritingBlob(hwImage, hwSettings)
+            : Promise.reject(new Error("請先影相或揀手寫相片。"))
+          : activeBlock
+            ? renderLineBlob(activeBlock, project, customFonts)
+            : Promise.reject(new Error("請先輸入文字。"));
+      const result = await copyLineImage(blobPromise);
       setMessage(
         result === "copied"
           ? "已複製去背貼紙！直接切換去 IG Story 貼上。"
@@ -277,11 +313,19 @@ export function App() {
   }
 
   async function onDownloadPng() {
-    if (!activeBlock || !hasContent) return;
+    if (!hasContent) return;
     setDownloading(true);
     setMessage(null);
     try {
-      await downloadSticker(activeBlock, project, customFonts);
+      if (appMode === "handwriting") {
+        if (!hwImage) return;
+        const blob = await renderHandwritingBlob(hwImage, hwSettings);
+        const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+        saveBlob(blob, `手寫去背-${stamp}.png`);
+      } else {
+        if (!activeBlock) return;
+        await downloadSticker(activeBlock, project, customFonts);
+      }
       setMessage("已下載去背透明 PNG。");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "下載失敗，請再試一次。");
@@ -365,12 +409,59 @@ export function App() {
         </div>
       </header>
 
+      <div className="mode-bar" role="tablist" aria-label="功能模式">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={appMode === "text"}
+          className={appMode === "text" ? "on" : ""}
+          onClick={() => {
+            window.scrollTo(0, 0);
+            setAppMode("text");
+          }}
+        >
+          排字貼紙
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={appMode === "handwriting"}
+          className={appMode === "handwriting" ? "on" : ""}
+          onClick={() => {
+            const focused = document.activeElement;
+            if (focused instanceof HTMLElement && (focused.tagName === "TEXTAREA" || focused.tagName === "INPUT")) {
+              focused.blur();
+            }
+            window.scrollTo(0, 0);
+            setDrawMode(false);
+            setAppMode("handwriting");
+          }}
+        >
+          手寫去背
+        </button>
+      </div>
+
       {message ? (
         <button className="toast" type="button" role="status" onClick={() => setMessage(null)}>
           {message}
         </button>
       ) : null}
 
+      {appMode === "handwriting" ? (
+        <HandwritingStudio
+          image={hwImage}
+          settings={hwSettings}
+          backdrop={backdrop}
+          onBackdropChange={setBackdrop}
+          onSettingsChange={updateHwSettings}
+          onResetSettings={() => setHwSettings(defaultHandwritingSettings())}
+          onPickFile={(file) => void onPickHandwritingFile(file)}
+          onClearImage={() => {
+            setHwImage(null);
+            setHwSettings(defaultHandwritingSettings());
+          }}
+        />
+      ) : (
       <div className="workspace">
         {/* 1. 上面：圖版預覽與手繪區 */}
         <PosterCanvas
@@ -707,6 +798,7 @@ export function App() {
           </div>
         </aside>
       </div>
+      )}
     </div>
   );
 }
